@@ -47,9 +47,9 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 
 ### Sauvegarde Google Drive (1.8.0) ☁️
 - **Connexion au compte Google** :
-  - Authentification OAuth 2.0 sécurisée via popup
+  - Authentification OAuth 2.0 dans le même onglet et reprise de la session Google si possible
   - Scope restrictif : accès uniquement aux fichiers créés par l'app
-  - Affichage du nom et email du compte connecté
+  - Affichage de l’adresse du compte connecté
   - Déconnexion avec révocation du token
 - **Sauvegarde automatique sur Google Drive** :
   - Sauvegarde périodique configurable (15min, 30min, 1h, 2h)
@@ -352,7 +352,7 @@ src/
    - Sauvegarde automatique Google Drive
 
 3. **Multi-appareils**
-   - Connectez votre compte Google une fois
+   - Connectez votre compte Google sur chaque appareil
    - Vos données sont sauvegardées automatiquement dans le cloud
    - Restaurez sur n'importe quel appareil (téléphone, tablette, PC)
    - Synchronisation transparente

@@ -1,50 +1,51 @@
 /**
- * Service d'authentification Google OAuth 2.0 (côté client)
- * Utilise l'Implicit Flow avec rafraîchissement silencieux par popup
- * (prompt=none) pour maintenir une connexion persistante sans client_secret.
+ * Connexion Drive pour l'application statique. Google délivre uniquement un
+ * jeton d'accès court. Le consentement et le compte survivent à son expiration.
  */
-
+import { GoogleAuthState, BackupError, BackupErrorCode } from './types';
 import {
-  GoogleAuthState,
-  GOOGLE_DRIVE_SCOPES,
-  BackupError,
-  BackupErrorCode,
-} from './types';
+  beginAuthorization,
+  cancelAuthorization,
+  consumeAuthorization,
+  renewInBackground,
+  type GoogleToken,
+} from './googleOAuth';
 
-// Configuration OAuth
-const GOOGLE_CLIENT_ID = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || '';
-const GOOGLE_REDIRECT_URI =
-  (import.meta as any).env?.VITE_GOOGLE_REDIRECT_URI || window.location.origin;
-
-// Clés de stockage localStorage
 const STORAGE_KEYS = {
   ACCESS_TOKEN: 'google_drive_access_token',
   EXPIRES_AT: 'google_drive_expires_at',
   USER_EMAIL: 'google_drive_user_email',
   USER_NAME: 'google_drive_user_name',
   HAS_GRANTED_CONSENT: 'google_drive_has_granted_consent',
+  LAST_REDIRECT: 'google_drive_last_redirect',
 };
 
-// Rafraîchir le token 5 minutes avant expiration
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+const REDIRECT_COOLDOWN_MS = 15 * 60 * 1000;
+
+function readSession() {
+  const expiresAt = Number(localStorage.getItem(STORAGE_KEYS.EXPIRES_AT));
+  const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  const valid = accessToken && Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
+  return {
+    accessToken: valid ? accessToken : null,
+    expiresAt: valid ? expiresAt : null,
+    userEmail: localStorage.getItem(STORAGE_KEYS.USER_EMAIL),
+    userName: localStorage.getItem(STORAGE_KEYS.USER_NAME),
+    hasGrantedConsent: localStorage.getItem(STORAGE_KEYS.HAS_GRANTED_CONSENT) === 'true',
+  };
+}
 
 export class GoogleAuthService {
   private static instance: GoogleAuthService;
-  private authState: GoogleAuthState = {
-    isAuthenticated: false,
-    accessToken: null,
-    refreshToken: null,
-    expiresAt: null,
-    userEmail: null,
-    userName: null,
-  };
+  private session = readSession();
   private listeners: Array<(state: GoogleAuthState) => void> = [];
-  private silentRefreshPromise: Promise<void> | null = null;
+  private refreshing: Promise<void> | null = null;
+  private retryAfter = 0;
+  private redirecting = false;
+  private error: string | null = null;
 
-  private constructor() {
-    this.loadAuthStateFromStorage();
-    this.startTokenExpirationCheck();
-  }
+  private constructor() {}
 
   public static getInstance(): GoogleAuthService {
     if (!GoogleAuthService.instance) {
@@ -53,435 +54,201 @@ export class GoogleAuthService {
     return GoogleAuthService.instance;
   }
 
-  // ─── Storage ─────────────────────────────────────────────────────────
+  /**
+   * Seul le démarrage autorise une navigation automatique vers Google.
+   * Un retour OAuth, même en erreur, ne doit jamais provoquer une nouvelle boucle.
+   */
+  public initialize(): void {
+    window.addEventListener('storage', (event) => {
+      if (event.storageArea !== localStorage || event.key === STORAGE_KEYS.LAST_REDIRECT ||
+          (event.key && !Object.values(STORAGE_KEYS).includes(event.key))) return;
+      this.session = readSession();
+      if (!this.session.hasGrantedConsent) cancelAuthorization();
+      this.error = null;
+      this.notifyListeners();
+    });
+    window.addEventListener('online', this.checkExpiration);
+    window.addEventListener('pageshow', this.checkExpiration);
+    document.addEventListener('visibilitychange', this.checkExpiration);
+    window.setInterval(this.checkExpiration, 60000);
 
-  private loadAuthStateFromStorage(): void {
-    const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
-    const expiresAt = localStorage.getItem(STORAGE_KEYS.EXPIRES_AT);
-    const userEmail = localStorage.getItem(STORAGE_KEYS.USER_EMAIL);
-    const userName = localStorage.getItem(STORAGE_KEYS.USER_NAME);
-
-    if (accessToken && expiresAt) {
-      const expiresAtNum = parseInt(expiresAt, 10);
-      const isExpired = Date.now() >= expiresAtNum;
-
-      if (!isExpired) {
-        this.authState = {
-          isAuthenticated: true,
-          accessToken,
-          refreshToken: null,
-          expiresAt: expiresAtNum,
-          userEmail,
-          userName,
-        };
+    try {
+      const response = consumeAuthorization();
+      if (response) {
+        if (!response.silent || this.session.hasGrantedConsent) {
+          void this.refresh(response.token);
+        }
+        return;
       }
-      // Si expiré, on ne clear pas — tryAutoRefresh() tentera un silent refresh
+
+      if (window.self !== window.top || this.isAuthenticated() ||
+          !this.canRefresh() || document.hidden) return;
+      const lastRedirect = Number(localStorage.getItem(STORAGE_KEYS.LAST_REDIRECT));
+      if (Date.now() - lastRedirect < REDIRECT_COOLDOWN_MS) return;
+
+      // En navigation principale, Google peut lire sa session même si le
+      // navigateur bloque les popups et les cookies tiers.
+      localStorage.setItem(STORAGE_KEYS.LAST_REDIRECT, String(Date.now()));
+      beginAuthorization(true, this.session.userEmail);
+      this.redirecting = true;
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : 'Connexion Google indisponible.';
+      this.notifyListeners();
     }
   }
-
-  private saveAuthStateToStorage(): void {
-    if (this.authState.accessToken && this.authState.expiresAt) {
-      localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, this.authState.accessToken);
-      localStorage.setItem(
-        STORAGE_KEYS.EXPIRES_AT,
-        this.authState.expiresAt.toString()
-      );
-    }
-    if (this.authState.userEmail) {
-      localStorage.setItem(STORAGE_KEYS.USER_EMAIL, this.authState.userEmail);
-    }
-    if (this.authState.userName) {
-      localStorage.setItem(STORAGE_KEYS.USER_NAME, this.authState.userName);
-    }
-  }
-
-  private clearAuthState(): void {
-    this.authState = {
-      isAuthenticated: false,
-      accessToken: null,
-      refreshToken: null,
-      expiresAt: null,
-      userEmail: null,
-      userName: null,
-    };
-    // Garder HAS_GRANTED_CONSENT pour que tryAutoRefresh fonctionne
-    localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-    localStorage.removeItem(STORAGE_KEYS.EXPIRES_AT);
-    localStorage.removeItem(STORAGE_KEYS.USER_EMAIL);
-    localStorage.removeItem(STORAGE_KEYS.USER_NAME);
-    this.notifyListeners();
-  }
-
-  // ─── Token Expiration ────────────────────────────────────────────────
-
-  private startTokenExpirationCheck(): void {
-    setInterval(() => {
-      if (!this.authState.expiresAt) return;
-
-      const timeUntilExpiry = this.authState.expiresAt - Date.now();
-
-      if (timeUntilExpiry <= 0) {
-        this.silentRefresh().catch(() => {
-          console.log('Token Google Drive expiré, silent refresh échoué');
-          this.clearAuthState();
-        });
-      } else if (timeUntilExpiry <= REFRESH_MARGIN_MS) {
-        this.silentRefresh().catch(() => {
-          // On réessaiera au prochain cycle
-        });
-      }
-    }, 60000);
-  }
-
-  // ─── Listeners ───────────────────────────────────────────────────────
 
   public addAuthStateListener(listener: (state: GoogleAuthState) => void): void {
     this.listeners.push(listener);
   }
 
-  public removeAuthStateListener(
-    listener: (state: GoogleAuthState) => void
-  ): void {
+  public removeAuthStateListener(listener: (state: GoogleAuthState) => void): void {
     this.listeners = this.listeners.filter((l) => l !== listener);
   }
 
   private notifyListeners(): void {
-    this.listeners.forEach((listener) => listener(this.authState));
+    const state = this.getAuthState();
+    this.listeners.forEach((listener) => listener(state));
   }
 
-  // ─── Public Getters ──────────────────────────────────────────────────
-
   public getAuthState(): GoogleAuthState {
-    return { ...this.authState };
+    return {
+      ...this.session,
+      isAuthenticated: this.isAuthenticated(),
+      isRestoring: this.redirecting || (!!this.refreshing && !this.isAuthenticated()),
+      error: this.error,
+    };
   }
 
   public isAuthenticated(): boolean {
-    return (
-      this.authState.isAuthenticated &&
-      this.authState.accessToken !== null &&
-      this.authState.expiresAt !== null &&
-      Date.now() < this.authState.expiresAt
-    );
+    return !!this.session.accessToken && Date.now() < (this.session.expiresAt ?? 0);
   }
 
   public getAccessToken(): string {
-    if (!this.isAuthenticated() || !this.authState.accessToken) {
-      throw new BackupError(
-        BackupErrorCode.AUTH_FAILED,
-        'Non authentifié avec Google Drive'
-      );
+    if (!this.isAuthenticated() || !this.session.accessToken) {
+      throw new BackupError(BackupErrorCode.TOKEN_EXPIRED, 'Reprenez la connexion à Google Drive.');
     }
-    return this.authState.accessToken;
+    return this.session.accessToken;
   }
 
-  // ─── Sign In (Implicit Flow via popup avec consent) ───────────────────
-
-  public async signIn(): Promise<void> {
-    if (!GOOGLE_CLIENT_ID) {
-      throw new BackupError(
-        BackupErrorCode.AUTH_FAILED,
-        'GOOGLE_CLIENT_ID non configuré. Veuillez configurer la variable d\'environnement VITE_GOOGLE_CLIENT_ID'
-      );
-    }
-
-    try {
-      const params = new URLSearchParams({
-        client_id: GOOGLE_CLIENT_ID,
-        redirect_uri: GOOGLE_REDIRECT_URI,
-        response_type: 'token',
-        scope: GOOGLE_DRIVE_SCOPES.join(' '),
-        state: this.generateState(),
-        prompt: 'consent',
-      });
-
-      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-
-      const width = 500;
-      const height = 600;
-      const left = window.screenX + (window.outerWidth - width) / 2;
-      const top = window.screenY + (window.outerHeight - height) / 2;
-
-      const popup = window.open(
-        authUrl,
-        'Google Sign In',
-        `width=${width},height=${height},left=${left},top=${top}`
-      );
-
-      if (!popup) {
-        throw new BackupError(
-          BackupErrorCode.AUTH_FAILED,
-          'Impossible d\'ouvrir la popup d\'authentification. Veuillez autoriser les popups.'
-        );
-      }
-
-      const token = await this.pollPopupForToken(popup, 300000);
-
-      // Récupérer les infos utilisateur
-      let userEmail: string | null = null;
-      let userName: string | null = null;
-      try {
-        const info = await this.fetchUserInfo(token.accessToken);
-        userEmail = info.email;
-        userName = info.name;
-      } catch {
-        // Continuer même sans les infos utilisateur
-      }
-
-      this.authState = {
-        isAuthenticated: true,
-        accessToken: token.accessToken,
-        refreshToken: null,
-        expiresAt: token.expiresAt,
-        userEmail,
-        userName,
-      };
-      this.saveAuthStateToStorage();
-      this.notifyListeners();
-
-      // Marquer le consentement pour permettre le silent refresh
-      localStorage.setItem(STORAGE_KEYS.HAS_GRANTED_CONSENT, 'true');
-    } catch (error) {
-      console.error('Erreur d\'authentification Google:', error);
-      if (error instanceof BackupError) {
-        throw error;
-      }
-      throw new BackupError(
-        BackupErrorCode.AUTH_FAILED,
-        'Échec de l\'authentification Google',
-        error as Error
-      );
-    }
-  }
-
-  // ─── Silent Refresh (popup avec prompt=none) ──────────────────────────
-
-  private async silentRefresh(): Promise<void> {
-    // Garde de concurrence
-    if (this.silentRefreshPromise) return this.silentRefreshPromise;
-
-    this.silentRefreshPromise = this.doSilentRefresh().finally(() => {
-      this.silentRefreshPromise = null;
-    });
-
-    return this.silentRefreshPromise;
-  }
-
-  private async doSilentRefresh(): Promise<void> {
-    const params = new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID,
-      redirect_uri: GOOGLE_REDIRECT_URI,
-      response_type: 'token',
-      scope: GOOGLE_DRIVE_SCOPES.join(' '),
-      state: this.generateState(),
-      prompt: 'none',
-    });
-
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-
-    // Popup minimale positionnée hors de la vue
-    const popup = window.open(
-      authUrl,
-      'Google Silent Refresh',
-      'width=1,height=1,left=-100,top=-100'
-    );
-
-    if (!popup) {
-      throw new BackupError(
-        BackupErrorCode.TOKEN_EXPIRED,
-        'Popup de rafraîchissement bloquée'
-      );
-    }
-
-    const token = await this.pollPopupForToken(popup, 10000);
-
-    this.authState = {
-      ...this.authState,
-      isAuthenticated: true,
-      accessToken: token.accessToken,
-      expiresAt: token.expiresAt,
-    };
-    this.saveAuthStateToStorage();
+  public signIn(): void {
+    beginAuthorization(false, this.session.userEmail);
+    this.redirecting = true;
     this.notifyListeners();
   }
 
-  // ─── Méthode commune : polling du popup pour extraire le token ────────
+  private checkExpiration = (): void => {
+    if (this.redirecting || this.refreshing) return;
+    if (this.session.accessToken && !this.isAuthenticated()) {
+      this.invalidateToken(this.session.accessToken);
+    }
+    if (document.hidden || !navigator.onLine || this.error || Date.now() < this.retryAfter) return;
 
-  private pollPopupForToken(
-    popup: Window,
-    timeoutMs: number
-  ): Promise<{ accessToken: string; expiresAt: number }> {
-    return new Promise((resolve, reject) => {
-      const checkInterval = setInterval(() => {
-        try {
-          if (popup.closed) {
-            clearInterval(checkInterval);
-            reject(
-              new BackupError(
-                BackupErrorCode.AUTH_FAILED,
-                'Authentification annulée par l\'utilisateur'
-              )
-            );
-            return;
-          }
+    // Les anciennes versions demandaient le profil avec une permission absente.
+    // Si l'ancien jeton est utilisable, récupérer l'adresse sans nouvelle connexion.
+    const { userEmail, accessToken, expiresAt } = this.session;
+    if (!userEmail && accessToken && expiresAt) {
+      void this.refresh({ accessToken, expiresAt });
+    } else if ((expiresAt ?? 0) - Date.now() <= REFRESH_MARGIN_MS && this.canRefresh()) {
+      void this.refresh();
+    }
+  };
 
-          let popupUrl: string;
-          try {
-            popupUrl = popup.location.href;
-          } catch {
-            // Cross-origin, popup pas encore sur notre domaine
-            return;
-          }
-
-          if (popupUrl.startsWith(GOOGLE_REDIRECT_URI)) {
-            clearInterval(checkInterval);
-            popup.close();
-
-            // Parser les paramètres du hash fragment
-            const hashParams = new URLSearchParams(
-              popupUrl.split('#')[1] || ''
-            );
-            const accessToken = hashParams.get('access_token');
-            const expiresIn = hashParams.get('expires_in');
-            const error = hashParams.get('error');
-
-            if (error) {
-              reject(
-                new BackupError(
-                  BackupErrorCode.AUTH_FAILED,
-                  `Erreur OAuth: ${error}`
-                )
-              );
-              return;
-            }
-
-            if (!accessToken || !expiresIn) {
-              reject(
-                new BackupError(
-                  BackupErrorCode.AUTH_FAILED,
-                  'Token d\'accès non reçu'
-                )
-              );
-              return;
-            }
-
-            const expiresAt = Date.now() + parseInt(expiresIn, 10) * 1000;
-            resolve({ accessToken, expiresAt });
-          }
-        } catch {
-          // Erreur cross-origin, continuer à attendre
-        }
-      }, 500);
-
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        if (!popup.closed) {
-          popup.close();
-        }
-        reject(
-          new BackupError(
-            BackupErrorCode.TOKEN_EXPIRED,
-            'Timeout d\'authentification'
-          )
-        );
-      }, timeoutMs);
-    });
+  private canRefresh(): boolean {
+    return !this.redirecting && this.session.hasGrantedConsent && !!this.session.userEmail &&
+      navigator.onLine && !this.error && Date.now() >= this.retryAfter;
   }
 
-  // ─── Auto Refresh au démarrage ───────────────────────────────────────
-
-  public async tryAutoRefresh(): Promise<void> {
-    if (this.isAuthenticated()) return;
-
-    const hasConsented = localStorage.getItem(STORAGE_KEYS.HAS_GRANTED_CONSENT);
-    if (!hasConsented) return;
-
-    await this.silentRefresh();
+  // Une réponse 401 tardive ne doit pas invalider un jeton plus récent.
+  public invalidateToken(token: string): void {
+    if (token !== this.session.accessToken) return;
+    if (localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) === token) {
+      localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+      localStorage.removeItem(STORAGE_KEYS.EXPIRES_AT);
+    }
+    this.session = readSession();
+    this.notifyListeners();
   }
 
-  // ─── Ensure Valid Token ──────────────────────────────────────────────
+  private refresh(token?: GoogleToken): Promise<void> {
+    if (this.refreshing) return this.refreshing;
+
+    const current = this.session;
+    this.refreshing = this.restoreSession(current, token)
+      .catch(() => {
+        if (this.session !== current) return;
+        // Un échec en iframe ne révoque ni le compte ni un jeton encore valide.
+        this.retryAfter = Date.now() + REFRESH_MARGIN_MS;
+        if (token) {
+          this.error = 'Impossible de vérifier le compte Google. Relancez la connexion avec le même compte.';
+        }
+      })
+      .finally(() => {
+        this.refreshing = null;
+        this.notifyListeners();
+      });
+    this.notifyListeners();
+    return this.refreshing;
+  }
+
+  private async restoreSession(current: typeof this.session, token?: GoogleToken): Promise<void> {
+    token ??= await renewInBackground(current.userEmail);
+    if (this.session !== current) return;
+
+    // about.get fonctionne avec drive.file, sans accès supplémentaire au profil.
+    const response = await fetch(
+      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)',
+      {
+        headers: { Authorization: `Bearer ${token.accessToken}` },
+        signal: AbortSignal.timeout?.(10000),
+      }
+    );
+    if (!response.ok) throw new Error('Compte Google indisponible');
+    const { user } = await response.json();
+    if (!user?.emailAddress ||
+        (current.userEmail && user.emailAddress !== current.userEmail)) {
+      throw new BackupError(BackupErrorCode.AUTH_FAILED, 'Compte Google différent.');
+    }
+
+    // Une déconnexion ou un changement de session dans un autre onglet prime.
+    if (this.session !== current) return;
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, token.accessToken);
+    localStorage.setItem(STORAGE_KEYS.EXPIRES_AT, String(token.expiresAt));
+    localStorage.setItem(STORAGE_KEYS.USER_EMAIL, user.emailAddress);
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, user.displayName || '');
+    localStorage.setItem(STORAGE_KEYS.HAS_GRANTED_CONSENT, 'true');
+    localStorage.removeItem(STORAGE_KEYS.LAST_REDIRECT);
+    this.session = readSession();
+    this.retryAfter = 0;
+    this.error = null;
+  }
 
   public async ensureValidToken(): Promise<void> {
-    if (this.isAuthenticated()) {
-      if (
-        this.authState.expiresAt &&
-        this.authState.expiresAt - Date.now() < 60000
-      ) {
-        try {
-          await this.silentRefresh();
-        } catch {
-          // Token encore valide, on continue
-        }
-      }
-      return;
-    }
-
-    // Token expiré, tenter un silent refresh
-    const hasConsented = localStorage.getItem(STORAGE_KEYS.HAS_GRANTED_CONSENT);
-    if (hasConsented) {
-      await this.silentRefresh();
-      return;
-    }
-
-    throw new BackupError(
-      BackupErrorCode.TOKEN_EXPIRED,
-      'Token expiré. Veuillez vous reconnecter.'
-    );
+    if (this.isAuthenticated()) return;
+    if (this.refreshing || this.canRefresh()) await this.refresh();
+    this.getAccessToken();
   }
-
-  // ─── User Info ───────────────────────────────────────────────────────
-
-  private async fetchUserInfo(
-    accessToken: string
-  ): Promise<{ email: string; name: string }> {
-    const response = await fetch(
-      'https://www.googleapis.com/oauth2/v2/userinfo',
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Impossible de récupérer les informations utilisateur');
-    }
-
-    const data = await response.json();
-    return {
-      email: data.email || '',
-      name: data.name || '',
-    };
-  }
-
-  // ─── CSRF State ──────────────────────────────────────────────────────
-
-  private generateState(): string {
-    const array = new Uint8Array(16);
-    crypto.getRandomValues(array);
-    return Array.from(array, (byte) => byte.toString(16).padStart(2, '0')).join(
-      ''
-    );
-  }
-
-  // ─── Sign Out ────────────────────────────────────────────────────────
 
   public async signOut(): Promise<void> {
-    if (this.authState.accessToken) {
+    const token = this.session.accessToken;
+    cancelAuthorization();
+    Object.values(STORAGE_KEYS).forEach(key => localStorage.removeItem(key));
+    this.session = readSession();
+    this.error = null;
+    this.retryAfter = 0;
+    this.notifyListeners();
+
+    if (token) {
       try {
-        await fetch(
-          `https://oauth2.googleapis.com/revoke?token=${this.authState.accessToken}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          }
-        );
-      } catch (error) {
-        console.error('Erreur lors de la révocation du token:', error);
+        await fetch('https://oauth2.googleapis.com/revoke', {
+          method: 'POST',
+          body: new URLSearchParams({ token }),
+          signal: AbortSignal.timeout?.(10000),
+        });
+      } catch {
+        // La déconnexion locale fonctionne aussi hors ligne.
       }
     }
-
-    localStorage.removeItem(STORAGE_KEYS.HAS_GRANTED_CONSENT);
-    this.clearAuthState();
   }
 }
 
-// Export d'une instance singleton
 export const googleAuthService = GoogleAuthService.getInstance();

@@ -9,42 +9,43 @@ import { initializePredefinedModels } from './data/initialization'
 import { backupManager } from './services/backup/BackupManager'
 import { backupRepository } from './services/backup/BackupRepository'
 import { googleAuthService } from './services/backup/GoogleAuthService'
+import { isBackgroundCallback } from './services/backup/googleOAuth'
+import { googleDriveService } from './services/backup/GoogleDriveService'
 import { initVersionUpdateHandler } from './lib/versionUpdateHandler'
 import './index.css'
 
-// Initialize version update handler early to catch dynamic import errors
-initVersionUpdateHandler()
+function initializeBackup() {
+  let previous = googleAuthService.getAuthState()
+  googleAuthService.addAuthStateListener(state => {
+    if (state.isAuthenticated && !previous.isAuthenticated) {
+      // La première connexion active la sauvegarde. Une reprise conserve le choix de l'utilisateur.
+      if (!previous.hasGrantedConsent) backupRepository.updateConfig({ enabled: true })
+      backupManager.start()
+    } else if (!state.isAuthenticated && previous.isAuthenticated) {
+      backupManager.stop()
+      googleDriveService.clearCache()
+    }
+    previous = state
+  })
 
-// Initialize settings (theme, contrast)
-settingsStore.init()
-
-// Initialize predefined game models
-initializePredefinedModels()
-
-// Initialize backup system if user is authenticated
-const config = backupRepository.getConfig()
-if (config.enabled) {
-  if (googleAuthService.isAuthenticated()) {
-    backupManager.start()
-  } else {
-    // Tenter un rafraîchissement silencieux du token au démarrage
-    googleAuthService.tryAutoRefresh().then(() => {
-      if (googleAuthService.isAuthenticated()) {
-        backupManager.start()
-      }
-    }).catch(() => {
-      // Échec silencieux — l'utilisateur devra se reconnecter manuellement
-    })
-  }
+  googleAuthService.initialize()
+  if (googleAuthService.isAuthenticated()) backupManager.start()
 }
 
-// Register service worker for PWA
-registerSW()
+// L'iframe de renouvellement reçoit uniquement le résultat OAuth.
+// Ne pas y lancer une deuxième instance de l'application.
+if (!isBackgroundCallback()) {
+  initVersionUpdateHandler()
+  initializeBackup()
+  settingsStore.init()
+  initializePredefinedModels()
+  registerSW()
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <AlertProvider>
-      <RouterProvider router={router} />
-    </AlertProvider>
-  </React.StrictMode>,
-)
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <AlertProvider>
+        <RouterProvider router={router} />
+      </AlertProvider>
+    </React.StrictMode>,
+  )
+}

@@ -46,19 +46,14 @@ export function BackupPage() {
 
   const { createBackup, isCreating } = useCreateBackup();
   const { backups, isLoading: backupsLoading, loadBackups, deleteBackup } =
-    useListBackups();
+    useListBackups(isAuthenticated && isOnline);
   const { restoreBackup, isRestoring } = useRestoreBackup();
 
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('replace');
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
     try {
-      await signIn();
-      showAlert({
-        title: 'Connexion réussie',
-        message: `Connecté en tant que ${authState.userEmail}`,
-        type: 'success',
-      });
+      signIn();
     } catch (error) {
       showAlert({
         title: 'Erreur de connexion',
@@ -211,21 +206,31 @@ export function BackupPage() {
             Connexion Google Drive
           </CardTitle>
           <CardDescription>
-            Connectez-vous avec votre compte Google pour activer la sauvegarde
+            {authState.userEmail || (authState.hasGrantedConsent
+              ? 'Compte Google Drive'
+              : 'Connectez-vous avec votre compte Google pour activer la sauvegarde')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!isAuthenticated ? (
+          {authState.isRestoring ? (
+            <p className="flex items-center gap-2 text-sm" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Connexion à Google Drive…
+            </p>
+          ) : !isAuthenticated ? (
             <>
               <div className="p-4 border rounded-lg bg-muted/30">
                 <p className="text-sm text-muted-foreground">
-                  La sauvegarde automatique nécessite une connexion à Google Drive.
-                  Vos données seront stockées dans un dossier "Score_Compte".
+                  {authState.error || (!authState.hasGrantedConsent
+                    ? 'Vos sauvegardes seront stockées dans le dossier « Score_Compte » de votre Google Drive.'
+                    : authState.userEmail
+                      ? 'Votre compte est mémorisé. Les sauvegardes reprendront une fois la connexion rétablie.'
+                      : 'Confirmez une fois le compte utilisé pour vos sauvegardes. L’application mémorisera son adresse.')}
                 </p>
               </div>
               <Button
                 onClick={handleSignIn}
-                disabled={authLoading}
+                disabled={authLoading || !isOnline}
                 className="w-full"
               >
                 {authLoading ? (
@@ -233,30 +238,24 @@ export function BackupPage() {
                 ) : (
                   <Cloud className="h-4 w-4 mr-2" />
                 )}
-                Se connecter à Google
+                {authState.hasGrantedConsent ? 'Reprendre la connexion' : 'Se connecter à Google'}
               </Button>
             </>
           ) : (
-            <>
-              <div className="p-4 border rounded-lg bg-green-500/10 border-green-500/50">
-                <div className="flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">Connecté</p>
-                    <p className="text-sm text-muted-foreground">
-                      {authState.userEmail}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <Button
-                onClick={handleSignOut}
-                variant="outline"
-                className="w-full"
-              >
-                Se déconnecter
-              </Button>
-            </>
+            <div className="flex items-center gap-3 p-4 border rounded-lg bg-green-500/10 border-green-500/50">
+              <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
+              <p className="text-sm font-medium">Connecté</p>
+            </div>
+          )}
+          {(isAuthenticated || authState.hasGrantedConsent) && (
+            <Button
+              onClick={handleSignOut}
+              disabled={authLoading}
+              variant="outline"
+              className="w-full"
+            >
+              Se déconnecter
+            </Button>
           )}
         </CardContent>
       </Card>

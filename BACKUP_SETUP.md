@@ -45,9 +45,11 @@ La sauvegarde Google Drive permet de :
    - Type d'application : **Application Web**
    - Nom : ScoreCompte Web Client
    - **Origines JavaScript autorisées** : ajoutez vos URLs
-     - Pour le développement local : `http://localhost:5173`
+     - Pour le développement local : `http://localhost:3000`
      - Pour la production : `https://votre-domaine.com`
-   - **URI de redirection autorisés** : mêmes valeurs que les origines
+   - **URI de redirection autorisés** — ajoutez le chemin de l'application en conservant le dernier `/`.
+     - En local, utilisez `http://localhost:3000/ScoreCompte/`.
+     - Pour le déploiement GitHub Pages de ce projet, enregistrez `https://cam14111.github.io` comme origine et `https://cam14111.github.io/ScoreCompte/` comme URI de redirection.
 5. Cliquez sur "Créer"
 6. **Copiez le Client ID** (format: `xxx.apps.googleusercontent.com`)
 
@@ -63,10 +65,10 @@ cp .env.example .env
 
 ```env
 VITE_GOOGLE_CLIENT_ID=votre_client_id.apps.googleusercontent.com
-VITE_GOOGLE_REDIRECT_URI=http://localhost:5173
+VITE_GOOGLE_REDIRECT_URI=http://localhost:3000/ScoreCompte/
 ```
 
-3. Pour la production, ajoutez ces variables d'environnement sur votre plateforme de déploiement (Vercel, Netlify, etc.)
+3. La variable `VITE_GOOGLE_REDIRECT_URI` est facultative. Par défaut, Vite utilise l’origine courante suivie de `/ScoreCompte/`. L’adresse doit avoir la même origine que la page de départ. Le workflow GitHub Pages fournit déjà l’URI de production. Ne placez jamais de secret OAuth dans une variable `VITE_*`.
 
 ### Étape 5 : Tester la configuration
 
@@ -82,6 +84,16 @@ npm run dev
 5. Vérifiez que la connexion est réussie
 
 ## Utilisation
+
+### Reprise de la connexion
+
+ScoreCompte réutilise le jeton Google Drive tant qu’il reste valide. À la réouverture après expiration, l’application peut passer brièvement par Google dans le même onglet et revenir à la page demandée. Google peut renouveler l’accès sans intervention si le compte est toujours connecté dans ce navigateur et que l’autorisation est valide.
+
+Si une ancienne version n’a pas enregistré l’adresse du compte, ScoreCompte la récupère avec l’accès existant. Si cet accès a déjà expiré, confirmez une fois le compte dans **Sauvegarde Drive** pour éviter qu’un autre compte ouvert dans le navigateur reçoive vos sauvegardes.
+
+Pendant une partie, ScoreCompte tente un renouvellement en arrière-plan sans changer de page. Si le navigateur bloque cette tentative ou si Google demande une confirmation, ouvrez **Sauvegarde Drive → Reprendre la connexion**. Le choix d’activer ou de désactiver la sauvegarde automatique est conservé. **Se déconnecter** oublie le compte sur cet appareil.
+
+GitHub Pages héberge une application statique. Elle ne détient ni secret OAuth ni jeton de renouvellement de longue durée. Une session Google fermée, une révocation ou l’effacement des données du site peuvent nécessiter une nouvelle connexion.
 
 ### Sauvegarde Automatique
 
@@ -164,7 +176,7 @@ Lorsque vous êtes hors ligne :
 
 ### Gestion d'Erreurs
 
-- **Token expiré** : Message d'erreur avec invitation à se reconnecter
+- **Jeton expiré** — ScoreCompte tente de récupérer un nouvel accès au même compte.
 - **Quota dépassé** : Notification et purge automatique des anciens backups
 - **Erreur réseau** : Ajout à la queue et retry automatique
 
@@ -188,13 +200,9 @@ Lorsque vous êtes hors ligne :
 
 → Vérifiez que le fichier `.env` existe et contient `VITE_GOOGLE_CLIENT_ID`
 
-### "Impossible d'ouvrir la popup d'authentification"
+### Google demande une confirmation
 
-→ Autorisez les popups pour ce site dans votre navigateur
-
-### "Token expiré. Veuillez vous reconnecter"
-
-→ Déconnectez-vous et reconnectez-vous depuis la page "Sauvegarde Drive"
+Ouvrez **Sauvegarde Drive → Reprendre la connexion** et choisissez le compte affiché. Si la connexion échoue, vérifiez l’URI enregistrée dans Google Cloud et utilisez le même navigateur pour tout le parcours.
 
 ### "Quota Google Drive dépassé"
 
@@ -205,6 +213,17 @@ Lorsque vous êtes hors ligne :
 1. Vérifiez que vous êtes bien connecté
 2. Actualisez la liste avec le bouton de rafraîchissement
 3. Vérifiez les permissions OAuth dans https://myaccount.google.com/permissions
+
+## Tests de connexion
+
+Les tests Chromium simulent les réponses Google sans utiliser de compte réel. Après `npm ci`, lancez les commandes suivantes.
+
+```bash
+npx playwright install chromium
+npm run test:auth
+```
+
+Si Chromium est déjà installé, vous pouvez indiquer son chemin avec `CHROMIUM_PATH`.
 
 ## Architecture Technique
 

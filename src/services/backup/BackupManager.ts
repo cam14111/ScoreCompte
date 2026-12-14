@@ -107,6 +107,10 @@ export class BackupManager {
   public stop(): void {
     console.log('Arrêt du système de sauvegarde automatique');
     this.stopScheduler();
+    if (this.debounceTimer !== null) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
   }
 
   /**
@@ -208,12 +212,7 @@ export class BackupManager {
       }
 
       // Vérifier l'authentification
-      if (!googleAuthService.isAuthenticated()) {
-        throw new BackupError(
-          BackupErrorCode.AUTH_FAILED,
-          'Non authentifié avec Google Drive'
-        );
-      }
+      await googleAuthService.ensureValidToken();
 
       // Vérifier la connexion
       if (!isOnline()) {
@@ -466,12 +465,7 @@ export class BackupManager {
     }
   ): Promise<RestoreResult> {
     try {
-      if (!googleAuthService.isAuthenticated()) {
-        throw new BackupError(
-          BackupErrorCode.AUTH_FAILED,
-          'Non authentifié avec Google Drive'
-        );
-      }
+      await googleAuthService.ensureValidToken();
 
       // Créer un backup de sécurité avant restauration
       if (options.createBackupBeforeRestore) {

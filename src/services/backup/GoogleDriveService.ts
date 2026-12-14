@@ -33,15 +33,14 @@ export class GoogleDriveService {
     return GoogleDriveService.instance;
   }
 
-  /**
-   * Obtenir les headers d'authentification
-   */
-  private getAuthHeaders(): HeadersInit {
+  private async request(url: string, init: RequestInit = {}): Promise<Response> {
+    await googleAuthService.ensureValidToken();
     const token = googleAuthService.getAccessToken();
-    return {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    };
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${token}`);
+    const response = await fetch(url, { ...init, headers });
+    if (response.status === 401) googleAuthService.invalidateToken(token);
+    return response;
   }
 
   /**
@@ -102,9 +101,7 @@ export class GoogleDriveService {
         query
       )}&spaces=drive&fields=files(id,name)`;
 
-      const searchResponse = await fetch(searchUrl, {
-        headers: this.getAuthHeaders(),
-      });
+      const searchResponse = await this.request(searchUrl);
 
       if (!searchResponse.ok) {
         await this.handleDriveError(searchResponse);
@@ -119,9 +116,9 @@ export class GoogleDriveService {
       }
 
       // Créer le dossier s'il n'existe pas
-      const createResponse = await fetch(`${DRIVE_API_BASE}/files`, {
+      const createResponse = await this.request(`${DRIVE_API_BASE}/files`, {
         method: 'POST',
-        headers: this.getAuthHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: BACKUP_FOLDER_NAME,
           mimeType: 'application/vnd.google-apps.folder',
@@ -156,7 +153,6 @@ export class GoogleDriveService {
     metadata?: BackupMetadata
   ): Promise<{ fileId: string; size: number }> {
     try {
-      await googleAuthService.ensureValidToken();
       const folderId = await this.ensureBackupFolder();
 
       // Métadonnées du fichier
@@ -194,10 +190,9 @@ export class GoogleDriveService {
 
       const uploadUrl = `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id,size`;
 
-      const response = await fetch(uploadUrl, {
+      const response = await this.request(uploadUrl, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${googleAuthService.getAccessToken()}`,
           'Content-Type': `multipart/related; boundary="${boundary}"`,
         },
         body: multipartBody,
@@ -245,7 +240,6 @@ export class GoogleDriveService {
    */
   public async listBackups(): Promise<DriveBackupFile[]> {
     try {
-      await googleAuthService.ensureValidToken();
       const folderId = await this.ensureBackupFolder();
 
       const query = `'${folderId}' in parents and trashed=false`;
@@ -253,9 +247,7 @@ export class GoogleDriveService {
         query
       )}&orderBy=createdTime desc&fields=files(id,name,createdTime,modifiedTime,size,description)`;
 
-      const response = await fetch(url, {
-        headers: this.getAuthHeaders(),
-      });
+      const response = await this.request(url);
 
       if (!response.ok) {
         await this.handleDriveError(response);
@@ -314,15 +306,9 @@ export class GoogleDriveService {
    */
   public async downloadBackup(fileId: string): Promise<Blob> {
     try {
-      await googleAuthService.ensureValidToken();
-
       const url = `${DRIVE_API_BASE}/files/${fileId}?alt=media`;
 
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${googleAuthService.getAccessToken()}`,
-        },
-      });
+      const response = await this.request(url);
 
       if (!response.ok) {
         await this.handleDriveError(response);
@@ -346,16 +332,9 @@ export class GoogleDriveService {
    */
   public async deleteBackup(fileId: string): Promise<void> {
     try {
-      await googleAuthService.ensureValidToken();
-
       const url = `${DRIVE_API_BASE}/files/${fileId}`;
 
-      const response = await fetch(url, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${googleAuthService.getAccessToken()}`,
-        },
-      });
+      const response = await this.request(url, { method: 'DELETE' });
 
       if (!response.ok && response.status !== 404) {
         await this.handleDriveError(response);

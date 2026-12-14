@@ -25,7 +25,6 @@ export function useGoogleAuth() {
     googleAuthService.getAuthState()
   );
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleAuthChange = (newState: GoogleAuthState) => {
@@ -33,38 +32,20 @@ export function useGoogleAuth() {
     };
 
     googleAuthService.addAuthStateListener(handleAuthChange);
+    setAuthState(googleAuthService.getAuthState());
 
     return () => {
       googleAuthService.removeAuthStateListener(handleAuthChange);
     };
   }, []);
 
-  const signIn = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      await googleAuthService.signIn();
-      // Démarrer le système de backup après connexion
-      backupRepository.updateConfig({ enabled: true });
-      backupManager.start();
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Erreur de connexion';
-      setError(errorMessage);
-      throw err;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const signIn = useCallback(() => googleAuthService.signIn(), []);
 
   const signOut = useCallback(async () => {
     setIsLoading(true);
-    setError(null);
     try {
-      await googleAuthService.signOut();
       backupManager.reset();
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Erreur de déconnexion';
-      setError(errorMessage);
+      await googleAuthService.signOut();
     } finally {
       setIsLoading(false);
     }
@@ -74,7 +55,6 @@ export function useGoogleAuth() {
     authState,
     isAuthenticated: authState.isAuthenticated,
     isLoading,
-    error,
     signIn,
     signOut,
   };
@@ -94,6 +74,7 @@ export function useBackupStatus() {
     };
 
     backupRepository.addStateListener(handleStateChange);
+    setState(backupRepository.getState());
 
     return () => {
       backupRepository.removeStateListener(handleStateChange);
@@ -165,7 +146,7 @@ export function useCreateBackup() {
 /**
  * Hook pour lister les backups sur Drive
  */
-export function useListBackups() {
+export function useListBackups(connected: boolean) {
   const [backups, setBackups] = useState<DriveBackupFile[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,10 +181,12 @@ export function useListBackups() {
   }, [loadBackups]);
 
   useEffect(() => {
-    if (googleAuthService.isAuthenticated()) {
-      loadBackups();
+    if (connected) {
+      loadBackups().catch(() => { /* Erreur disponible dans le hook */ });
+    } else {
+      setBackups([]);
     }
-  }, [loadBackups]);
+  }, [connected, loadBackups]);
 
   return {
     backups,
@@ -249,31 +232,4 @@ export function useRestoreBackup() {
     result,
     error,
   };
-}
-
-/**
- * Hook pour initialiser le système de backup au démarrage de l'app
- */
-export function useBackupInitialization() {
-  useEffect(() => {
-    const init = async () => {
-      const config = backupRepository.getConfig();
-      if (!config.enabled) return;
-
-      if (!googleAuthService.isAuthenticated()) {
-        await googleAuthService.tryAutoRefresh().catch(() => {});
-      }
-
-      if (googleAuthService.isAuthenticated()) {
-        console.log('Initialisation du système de sauvegarde...');
-        backupManager.start();
-      }
-    };
-
-    init();
-
-    return () => {
-      backupManager.stop();
-    };
-  }, []);
 }
