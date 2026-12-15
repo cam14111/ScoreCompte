@@ -1,4 +1,5 @@
-import { useRef, useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useModal } from '@/components/ui/Dialog'
 import { Link } from '@tanstack/react-router'
 import {
   Home,
@@ -90,12 +91,7 @@ export function Appearance() {
 }
 
 export function Drawer({ close }: { close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const d = dialog.current!
-    d.showModal()
-    return () => d.close()
-  }, [])
+  const dialog = useModal()
   const items = [
     { icon: Home, label: 'Accueil', to: '/' },
     { icon: Trophy, label: 'Parties', to: '/games' },

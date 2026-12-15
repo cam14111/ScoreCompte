@@ -65,8 +65,13 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     warn('')
     open(undefined)
     if (classic) {
-      input.current?.focus()
-      input.current?.select()
+      const focusScore = () => {
+        input.current?.focus()
+        input.current?.select()
+      }
+      // Le champ reste inactif tant que l'historique est ouvert.
+      if (sheet) requestAnimationFrame(focusScore)
+      else focusScore()
     }
   }
   useEffect(() => {

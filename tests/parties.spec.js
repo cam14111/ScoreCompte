@@ -340,3 +340,28 @@ test('Drive doit confirmer la copie de sécurité avant le remplacement', async 
   })
   expect(result).toEqual({ blocked: false, remaining: 1, restored: true, after: 0, models: 50 })
 })
+
+test('le clavier revient à la commande du menu et à la case choisie dans l’historique', async ({
+  page: p,
+}) => {
+  await p.goto('./')
+  const palette = button(p, 'Choisir le style')
+  await palette.press('Enter')
+  await expect(button(p, 'Fermer le menu')).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(palette).toBeFocused()
+  await button(p, 'Ouvrir le menu').press('Enter')
+  await button(p, 'Fermer le menu').click()
+  await expect(button(p, 'Ouvrir le menu')).toBeFocused()
+  await expect(button(p, 'Fermer le menu')).toHaveCount(0)
+  await start(p)
+  await enter(p, 0)
+  await menu(p)
+  await p.keyboard.press('Escape')
+  await expect(button(p, 'Options de partie')).toBeFocused()
+  await menu(p)
+  await button(p, 'Historique').click()
+  await p.getByRole('dialog').getByRole('button', { name: 'Score de Léa, manche 1, 0' }).press('Enter')
+  await expect(score(p)).toBeFocused()
+  await expect(score(p)).toHaveValue('0')
+})

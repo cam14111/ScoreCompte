@@ -8,14 +8,30 @@ interface DialogProps {
   children: React.ReactNode
 }
 
-const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) => {
+export function useModal(open = true) {
   const ref = React.useRef<HTMLDialogElement>(null)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const dialog = ref.current
     if (!open || !dialog) return
+    const trigger = document.activeElement
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      // React peut avoir retiré le dialogue avant la restitution native du focus.
+      if (
+        document.activeElement === document.body &&
+        trigger instanceof HTMLElement &&
+        trigger.isConnected
+      ) {
+        trigger.focus({ preventScroll: true })
+      }
+    }
   }, [open])
+  return ref
+}
+
+const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) => {
+  const ref = useModal(!!open)
   return open ? (
     <dialog
       ref={ref}
