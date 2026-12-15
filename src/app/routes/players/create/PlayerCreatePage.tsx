@@ -1,3 +1,4 @@
+import { PLAYER_NAME_MAX, validPlayerName } from '@/lib/playerName'
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { playersRepository } from '@/data/repositories/playersRepository'
@@ -21,7 +22,7 @@ export function PlayerCreatePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!validPlayerName(name)) return
 
     setIsSubmitting(true)
     try {
@@ -81,9 +82,12 @@ export function PlayerCreatePage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nom du joueur"
+            aria-describedby="name-limit"
+            maxLength={PLAYER_NAME_MAX}
             required
             autoFocus
           />
+          <p className="muted" id="name-limit">{PLAYER_NAME_MAX} caractères maximum.</p>
         </div>
 
         {/* Color */}
@@ -113,7 +117,7 @@ export function PlayerCreatePage() {
           </Button>
           <Button
             type="submit"
-            disabled={!name.trim() || isSubmitting}
+            disabled={!validPlayerName(name) || isSubmitting}
             className="flex-1"
           >
             <Save className="h-4 w-4 mr-2" />

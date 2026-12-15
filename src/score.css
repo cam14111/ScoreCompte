@@ -126,7 +126,7 @@
 .scores th svg {
   margin: 0 auto;
 }
-.scores thead .truncate {
+.scores thead .fitName {
   margin-top: 3px;
 }
 .scores td button {
@@ -327,8 +327,8 @@
 .arcStage {
   display: flex;
   flex-direction: column;
-  min-height: 180px;
-  flex: 1;
+  flex: 1 0 auto;
+  gap: 3px;
   justify-content: space-evenly;
 }
 .arcStrip {
@@ -340,7 +340,8 @@
   scrollbar-width: thin;
 }
 .arcStrip button {
-  flex: 1 0 68px;
+  position: relative;
+  flex: 1 1 0;
   min-width: 0;
   align-items: center;
   justify-content: center;
@@ -353,24 +354,64 @@
 .arcStrip button[aria-current='true'] {
   border-color: var(--cta);
 }
-.arcStrip button > span:first-child {
+.arcName {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: 15px;
   font-weight: 850;
   max-width: 100%;
+  line-height: 1.15;
 }
-.arcStrip button > span:nth-child(2) {
+.arcName svg {
+  flex: none;
+}
+.arcTotal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font: 31px/1.1 Lilita;
-}
-.arcStrip .leading {
-  position: relative;
 }
 .arcStrip .leading svg {
   position: absolute;
-  top: -42px;
+  top: -19px;
   fill: var(--gold);
+}
+/* Les grandes tables tiennent sur deux rangées jusqu’à dix joueurs. Au-delà, le bandeau défile. */
+.crowded .arcStrip {
+  display: grid;
+  padding-top: 2px;
+  gap: 5px 3px;
+  align-items: stretch;
+}
+.crowded .arcStrip button {
+  min-width: 0;
+  gap: 1px;
+  padding: 3px 0;
+  border-bottom-width: 3px;
+  min-height: 44px;
+  justify-content: space-between;
+}
+.crowded .arcStrip button[aria-current='true'] {
+  background: hsl(var(--primary) / 0.12);
+  border-radius: 9px 9px 3px 3px;
+}
+.crowded .arcName {
+  font-size: 14px;
+  margin-block: auto;
+  letter-spacing: -0.015em;
+}
+.crowded .arcTotal {
+  font-size: 23px;
+}
+.crowded .arcStrip .leading {
+  flex-direction: row-reverse;
+  gap: 2px;
+}
+.crowded .arcStrip .leading svg {
+  position: static;
+  width: 14px;
+  height: 14px;
 }
 .arcade .mascot {
   display: flex;
@@ -379,27 +420,31 @@
   gap: 9px;
   margin-top: 5px;
 }
-.mascot img {
+.mascot .arcPawn {
   height: clamp(64px, 17dvh, 155px);
-  filter: drop-shadow(0 0 26px #a540fd9c);
+  aspect-ratio: 1;
+  max-width: 39%;
 }
 .mascot h2 {
   font-size: clamp(27px, 5.9dvh, 54px);
   line-height: 0.98;
   transform: rotate(-5deg);
-  max-width: 54%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 56%;
+  max-width: 310px;
+  min-width: 0;
   letter-spacing: 0;
 }
 .arcEntry {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 1em;
+  font: clamp(48px, 13dvh, 115px)/1 Lilita;
+  container-type: inline-size;
 }
 .arcEntry output {
-  font: clamp(48px, 13dvh, 115px)/1 Lilita;
+  display: flex;
+  align-items: baseline;
 }
 .arcEntry output small {
   font-size: 24px;
@@ -473,9 +518,6 @@
   .scores tfoot td {
     font-size: 19px;
   }
-  .arcStrip button {
-    min-width: 63px;
-  }
 }
 @media (max-height: 735px) {
   .play {
@@ -509,13 +551,13 @@
   .arcade .mascot {
     margin: 0;
   }
-  .arcade .mascot img {
+  .arcade .mascot .arcPawn {
     height: 12dvh;
   }
   .mascot h2 {
     font-size: 4.7dvh;
   }
-  .arcEntry output {
+  .arcEntry {
     font-size: 11dvh;
   }
   .keyboard {
@@ -527,7 +569,6 @@
 }
 @media (max-height: 570px) {
   .classicDock > .line:first-child,
-  .arcade .mascot,
   .classicDock > .line:nth-child(2) > .icon,
   .playtop .rule {
     display: none;
@@ -559,9 +600,7 @@
   .paperScroll {
     min-height: 140px;
   }
-  .arcStage {
-    min-height: 132px;
-  }
+
   .scores thead div:first-child {
     display: none;
   }
@@ -569,7 +608,7 @@
     height: 30px;
     padding: 0;
   }
-  .arcStrip button > span:nth-child(2) {
+  .arcTotal {
     font-size: 22px;
   }
 }
@@ -614,6 +653,7 @@
 }
 .gridScroll {
   scroll-padding-block: 75px 56px;
+  scroll-padding-inline: 5px;
 }
 .paperScroll {
   scroll-padding-top: 44px;
@@ -622,13 +662,70 @@
   outline: none;
   border-color: var(--cta);
 }
-.arcade .mascot img {
+.arcade .mascot .arcPawn {
   filter: drop-shadow(0 0 23px #bf28ff) drop-shadow(8px 0 42px #8511ff);
 }
 .arcEntry output[data-empty='true'] small {
   border-left: 3px solid var(--cta);
-  padding-block: 32px 5px;
+  display: flex;
+  align-items: flex-end;
+  align-self: center;
+  height: 0.66em;
+  font-size: inherit;
+  padding-left: 8px;
 }
+.arcEntry output[data-empty='true'] small span {
+  font: 24px/1 Lilita;
+}
+.crowded .mascot .arcPawn {
+  height: clamp(68px, 13dvh, 124px);
+}
+.crowded .mascot h2 {
+  font-size: clamp(28px, 5dvh, 46px);
+}
+.crowded .arcEntry {
+  font-size: clamp(52px, 10.5dvh, 90px);
+}
+@media (max-height: 735px) {
+  .crowded .mascot .arcPawn {
+    height: 10.5dvh;
+  }
+  .crowded .mascot h2 {
+    font-size: 4.3dvh;
+  }
+  .crowded .arcEntry {
+    font-size: 9dvh;
+  }
+  .crowded .arcTotal {
+    font-size: 19px;
+  }
+}
+@media (min-width: 560px) and (max-height: 540px) {
+  .arcade {
+    display: grid;
+    grid-template-columns: minmax(292px, 1fr) 40%;
+    grid-template-rows: auto 1fr auto;
+    column-gap: 16px;
+  }
+  .arcade .keyboard {
+    grid-area: 1 / 2 / 4 / 3;
+    margin-top: 0;
+  }
+  .arcade .arcStage,
+  .arcade .notice {
+    grid-column: 1;
+  }
+  .arcade .mascot .arcPawn {
+    height: 18dvh;
+  }
+  .arcade .mascot h2 {
+    font-size: 6.5dvh;
+  }
+  .arcade .arcEntry {
+    font-size: 13dvh;
+  }
+}
+
 @keyframes blink {
   50% {
     opacity: 0;
@@ -643,9 +740,6 @@
   }
   .arcade {
     padding-top: max(5px, env(safe-area-inset-top));
-  }
-  .arcEntry output[data-empty='true'] small {
-    padding-block: 14px 0;
   }
   .arcade .pad button {
     height: clamp(44px, 7dvh, 55px);

@@ -493,3 +493,15 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+.fitName {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fitName > span {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 1.15;
+}

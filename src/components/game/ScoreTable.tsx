@@ -1,5 +1,6 @@
 import { Crown, Sigma } from 'lucide-react'
 import type { Board, Round } from '@/data/board'
+import { FittedName } from '@/components/players/FittedName'
 import { Pawn } from '@/components/players/Pawn'
 export type Position = { row: string; player: string }
 export const blank: Round = { id: '', scores: new Map() }
@@ -22,24 +23,27 @@ export function ScoreTable({
   b,
   at,
   choose,
+  onCellPointerDown,
 }: {
   b: Board
   at?: Position
   choose?: (p: Position) => void
+  onCellPointerDown?: React.PointerEventHandler<HTMLButtonElement>
 }) {
   const numbers = b.game.showTurns !== false
   const totals = b.game.showIntermediate !== false || !choose
   const rows = rowsOf(b)
   const count = b.players.length
+  const column = b.players.some((p) => p.name.length > 7) ? 82 : 65
   return (
-    <table className="scores" style={{ minWidth: Math.max(0, count * 65 + (numbers ? 34 : 0)) }}>
+    <table className="scores" style={{ minWidth: Math.max(0, count * column + (numbers ? 34 : 0)) }}>
       <thead>
         <tr>
           {numbers && <th scope="col">#</th>}
           {b.players.map((p) => (
             <th key={p.id} scope="col">
               <Pawn player={p} table={b.players} />
-              <div className="truncate">{p.name}</div>
+              <FittedName text={p.name} />
             </th>
           ))}
         </tr>
@@ -63,6 +67,7 @@ export function ScoreTable({
                         (i + 1) +
                         (value === undefined ? ' (vide)' : ', ' + value)
                       }
+                      onPointerDown={onCellPointerDown}
                       onClick={() => choose({ row: r.id, player: p.id })}
                     >
                       {value ?? '–'}

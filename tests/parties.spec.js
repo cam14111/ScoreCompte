@@ -365,3 +365,154 @@ test('le clavier revient à la commande du menu et à la case choisie dans l’h
   await expect(score(p)).toBeFocused()
   await expect(score(p)).toHaveValue('0')
 })
+
+test.describe('Saisie tactile', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  async function arcade(p) {
+    await menu(p)
+    await button(p, 'Arcade').tap()
+    await button(p, 'Fermer').tap()
+  }
+
+  test('Arcade distingue un zéro volontaire et enregistre dans les deux sens', async ({ page: p }) => {
+    await start(p, 'Camille, Emeline, Enora')
+    await arcade(p)
+    const points = p.locator('.arcEntry output')
+    const name = p.locator('.mascot h2')
+    const left = button(p, 'Joueur précédent')
+    const right = button(p, 'Joueur suivant')
+    await expect(points).toHaveText('pts')
+    await right.tap()
+    await expect(name).toContainText('Emeline')
+    expect((await read(p))[0].partial).toBe(0)
+    await button(p, '0').tap()
+    await expect(points).toHaveText('0 pts')
+    await left.tap()
+    await expect(name).toContainText('Camille')
+    await expect(points).toHaveText('pts')
+    await button(p, '7').tap()
+    await button(p, 'Inverser le signe').tap()
+    await right.tap()
+    await expect(name).toContainText('Emeline')
+    await expect(points).toHaveText('0 pts')
+    await right.tap()
+    await expect(name).toContainText('Enora')
+    await expect(points).toHaveText('pts')
+    await button(p, '4').tap()
+    await left.tap()
+    await expect(p.locator('.rule')).toContainText('Manche 2')
+    await p.reload()
+    await expect(points).toHaveText('pts')
+    await button(p, 'Historique des manches').tap()
+    for (const [player, value] of [
+      ['Camille', -7],
+      ['Emeline', 0],
+      ['Enora', 4],
+    ]) {
+      await expect(button(p, 'Score de ' + player + ', manche 1, ' + value)).toBeVisible()
+    }
+  })
+
+  test('Classique garde le focus du clavier avec Suivant et en touchant une case', async ({
+    page: p,
+  }) => {
+    await start(p, 'Léa, Lou, Nina, Sam')
+    const field = score(p)
+    await field.tap()
+    await field.fill('12')
+    await field.evaluate((el) => {
+      el.dataset.blurs = '0'
+      el.addEventListener('blur', () => {
+        el.dataset.blurs = String(Number(el.dataset.blurs) + 1)
+      })
+    })
+    await p.setViewportSize({ width: 390, height: 420 })
+    await button(p, 'Suivant').tap()
+    await expect(field).toHaveAttribute('aria-label', 'Score de Lou')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('')
+    await field.fill('-3')
+    await button(p, 'Score de Sam, manche 1 (vide)').tap()
+    await expect(field).toHaveAttribute('aria-label', 'Score de Sam')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAttribute('data-blurs', '0')
+    await expect(button(p, 'Score de Léa, manche 1, 12')).toBeVisible()
+    await expect(button(p, 'Score de Lou, manche 1, -3')).toBeVisible()
+  })
+
+  test('Classique laisse le clavier fermé après les boutons plus et moins', async ({ page: p }) => {
+    await start(p, 'Léa, Lou, Nina, Sam')
+    const field = score(p)
+    await field.tap()
+    await button(p, 'Ajouter un point').tap()
+    await expect(field).not.toBeFocused()
+    await button(p, 'Suivant').tap()
+    await expect(field).toHaveAttribute('aria-label', 'Score de Lou')
+    await expect(field).not.toBeFocused()
+    await button(p, 'Retirer un point').tap()
+    await button(p, 'Score de Sam, manche 1 (vide)').tap()
+    await expect(field).toHaveAttribute('aria-label', 'Score de Sam')
+    await expect(field).not.toBeFocused()
+    await expect(button(p, 'Score de Léa, manche 1, 1')).toBeVisible()
+    await expect(button(p, 'Score de Lou, manche 1, -1')).toBeVisible()
+    await field.tap()
+    await field.fill('0')
+    await button(p, 'Score de Nina, manche 1 (vide)').tap()
+    await expect(field).toHaveAttribute('aria-label', 'Score de Nina')
+    await expect(field).toBeFocused()
+    await expect(button(p, 'Score de Sam, manche 1, 0')).toBeVisible()
+  })
+
+  test('10 caractères par prénom et 10 joueurs visibles en Arcade', async ({ page: p }) => {
+    await p.goto('players/new')
+    await p.locator('#name').fill('MargueriteX')
+    await expect(p.locator('#name')).toHaveValue('Marguerite')
+    await p.goto('games/new')
+    await choose(p, '6 qui prend!')
+    await p.getByLabel('Prénoms des invités').fill('Léa, MargueriteX')
+    await button(p, 'Invité').tap()
+    await expect(p.getByRole('alert')).toContainText('MargueriteX')
+    await expect(button(p, 'Retirer Léa')).toHaveCount(0)
+    await guests(
+      p,
+      'Camille, Emeline, Enora, Christophe, Alexandrin, Maximilien, Lou, Valentin, Charles, Marguerite',
+    )
+    await button(p, 'Démarrer la partie').tap()
+    await arcade(p)
+    await expect(p.locator('.arcStrip button')).toHaveCount(10)
+    await button(p, 'Joueur précédent').tap()
+    await expect(p.locator('.mascot h2')).toContainText('Marguerite')
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+      [320, 568],
+      [844, 390],
+    ]) {
+      await p.setViewportSize({ width, height })
+      await p.evaluate(() => document.fonts.ready)
+      await expect
+        .poll(
+          () =>
+            p.evaluate(() => {
+              const play = document.querySelector('.play')
+              const strip = document.querySelector('.arcStrip')
+              const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
+              return (
+                play.scrollHeight <= play.clientHeight &&
+                play.scrollWidth <= play.clientWidth &&
+                strip.scrollWidth <= strip.clientWidth &&
+                [...play.querySelectorAll('.fitName')].every((el) => el.clientWidth >= el.scrollWidth) &&
+                rect('.arcStrip').bottom <= rect('.mascot').top &&
+                rect('.mascot').height > 0 &&
+                rect('.mascot').bottom <= rect('.arcEntry').top &&
+                (rect('.arcEntry').bottom <= rect('.keyboard').top ||
+                  rect('.arcEntry').right <= rect('.keyboard').left)
+              )
+            }),
+          { message: 'Affichage à dix en ' + width + ' × ' + height },
+        )
+        .toBe(true)
+    }
+  })
+})

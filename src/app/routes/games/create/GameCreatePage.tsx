@@ -1,3 +1,4 @@
+import { PLAYER_NAME_MAX, validPlayerName } from '@/lib/playerName'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -69,6 +70,7 @@ function Setup({
     )
   })
   const [guest, enter] = useState('')
+  const [invalidGuest, setInvalidGuest] = useState('')
   const [busy, lock] = useState(false)
   const [picking, pick] = useState(!form.model)
   const input = useRef<HTMLInputElement>(null)
@@ -115,6 +117,16 @@ function Setup({
       ),
     ]
     if (!names.length) return
+    const tooLong = names.find(
+      (name) =>
+        !validPlayerName(name) &&
+        !people.some((p) => p.name.localeCompare(name, 'fr', { sensitivity: 'accent' }) === 0),
+    )
+    if (tooLong) {
+      setInvalidGuest(tooLong)
+      input.current?.focus()
+      return
+    }
     const fresh = names.filter(
       (name) => !chosen.some((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase()),
     )
@@ -318,15 +330,26 @@ function Setup({
             placeholder="Léa, Lou, Nina…"
             value={guest}
             maxLength={260}
-            onChange={(e) => enter(e.target.value)}
+            aria-describedby="guest-hint"
+            aria-invalid={!!invalidGuest}
+            onChange={(e) => {
+              enter(e.target.value)
+              setInvalidGuest('')
+            }}
           />
           <Button type="submit" variant="secondary" disabled={!guest.trim() || busy}>
             <Plus size={18} />
             Invité
           </Button>
         </form>
-        <p className="muted">
-          Sépare les prénoms par des virgules. Les nouveaux joueurs seront gardés sur cet appareil.
+        {invalidGuest && (
+          <p role="alert" className="notice">
+            Raccourcis « {invalidGuest} » à {PLAYER_NAME_MAX} caractères maximum.
+          </p>
+        )}
+        <p className="muted" id="guest-hint">
+          Sépare les prénoms par des virgules, {PLAYER_NAME_MAX} caractères maximum par prénom. Les
+          nouveaux joueurs seront gardés sur cet appareil.
         </p>
         <div className="actions">
           {people

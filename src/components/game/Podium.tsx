@@ -1,3 +1,4 @@
+import { FittedName } from '@/components/players/FittedName'
 import { PlayerAvatar } from '@/components/players/PlayerAvatar'
 import { Trophy } from 'lucide-react'
 import { cn } from '@/lib/cn'
@@ -44,7 +45,9 @@ export function Podium({ players }: PodiumProps) {
             />
 
             {/* Name */}
-            <p className="font-semibold text-sm text-center max-w-[80px] truncate">{item.player.name}</p>
+            <p className="font-semibold text-sm text-center w-20">
+              <FittedName text={item.player.name} />
+            </p>
 
             {/* Score */}
             <p className="text-2xl font-bold">{item.score}</p>

@@ -25,7 +25,8 @@ import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/Dialog'
 import { Pawn } from '@/components/players/Pawn'
 import { ScoreTable, rowsOf, nextCell, Total, blank, type Position } from './ScoreTable'
-import pion from '@/assets/pion.png'
+import { ArcadePawn } from './ArcadePawn'
+import { FittedName } from '@/components/players/FittedName'
 import de from '@/assets/de.png'
 
 type Sheet = 'options' | 'history' | 'finish' | 'delete' | 'limit' | 'discard'
@@ -44,6 +45,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   const [busy, lock] = useState(false)
   const writing = useRef(false)
   const input = useRef<HTMLInputElement>(null)
+  const inputMode = useRef<'keyboard' | 'buttons'>()
   const viewport = useRef<HTMLDivElement>(null)
   const rounds = rowsOf(b)
   const at = rounds.some((r) => r.id === selection.row) ? selection : nextCell(b)
@@ -56,23 +58,42 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   const valid = /^-?\d{1,7}$/.test(value)
   const last = previous === undefined && row.scores.size === players.length - 1
   const totals = game.showIntermediate !== false
+  const compact = players.length >= 5
+  const columns = players.length <= 5 ? players.length : Math.ceil(players.length / 2)
   const label = game.showTurns === false ? 'Saisie' : 'Manche ' + index
 
-  function choose(p: Position) {
+  // Un changement de focus pendant le toucher ferme le clavier mobile avant le clic.
+  function keepKeyboard(event: React.PointerEvent) {
+    if (classic && !sheet && input.current === document.activeElement && event.button === 0) {
+      event.preventDefault()
+    }
+  }
+  function focusScore() {
+    input.current?.focus({ preventScroll: true })
+    input.current?.select()
+  }
+  function adjust(step: number) {
     if (writing.current) return
+    inputMode.current = 'buttons'
+    input.current?.blur()
+    setRaw(String(Math.max(-9999999, Math.min(9999999, (Number(value) || 0) + step))))
+    warn('')
+  }
+  function choose(p: Position, arrow = false) {
+    if (writing.current) return
+    const focus = classic && inputMode.current !== 'buttons'
+    if (focus && !sheet) focusScore()
+    const changed = p.row !== at.row || p.player !== at.player
+    if (changed && raw && raw !== previous?.toString()) {
+      // La dernière saisie valide la manche comme le bouton Suivant.
+      save(arrow && last ? undefined : p)
+      return
+    }
     select(p)
-    setRaw(undefined)
+    if (changed) setRaw(undefined)
     warn('')
     open(undefined)
-    if (classic) {
-      const focusScore = () => {
-        input.current?.focus()
-        input.current?.select()
-      }
-      // Le champ reste inactif tant que l'historique est ouvert.
-      if (sheet) requestAnimationFrame(focusScore)
-      else focusScore()
-    }
+    if (focus && sheet) requestAnimationFrame(focusScore)
   }
   useEffect(() => {
     const target = viewport.current?.querySelector<HTMLElement>('[aria-current=true]')
@@ -94,7 +115,8 @@ export function ScoreGrid({ board: b }: { board: Board }) {
       lock(false)
     }
   }
-  function save() {
+  function save(target?: Position) {
+    if (classic && !sheet && inputMode.current === 'keyboard') focusScore()
     if (!valid) {
       warn('Saisis un nombre, même si le score est zéro.')
       return
@@ -102,10 +124,16 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     void perform(async () => {
       const { after, edit } = await games.score(game.id, row.id, player.id, Number(value), previous)
       setUndo(edit)
-      select(nextCell(after))
+      // La première case enregistrée donne son identifiant à la ligne provisoire.
+      select(
+        target ? { ...target, row: target.row === row.id ? edit.roundId : target.row } : nextCell(after),
+      )
       setRaw(undefined)
       haptic()
-      if (!after.partial.length && after.limit) open('limit')
+      const limit = !after.partial.length && after.limit
+      open(limit ? 'limit' : undefined)
+      if (!limit && sheet && classic && inputMode.current !== 'buttons')
+        requestAnimationFrame(focusScore)
     })
   }
   function revert() {
@@ -143,7 +171,9 @@ export function ScoreGrid({ board: b }: { board: Board }) {
         e.target instanceof HTMLInputElement
       )
         return
-      if (/^\d$/.test(e.key)) type(e.key)
+      if (style === 'arcade' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))
+        move(e.key === 'ArrowLeft' ? -1 : 1)
+      else if (/^\d$/.test(e.key)) type(e.key)
       else if (e.key === 'Backspace') type('erase')
       else if (e.key === '-') type('sign')
       else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) save()
@@ -162,7 +192,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     )
   const finish = () => perform(() => games.finish(b, sheet === 'discard'))
   const move = (step: number) =>
-    choose({ row: row.id, player: players[(who + step + players.length) % players.length].id })
+    choose({ row: row.id, player: players[(who + step + players.length) % players.length].id }, true)
   const history = (
     <button
       className="icon"
@@ -181,7 +211,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     </button>
   )
   const next = (
-    <button className="next" disabled={busy} onClick={save}>
+    <button className="next" disabled={busy} onPointerDown={keepKeyboard} onClick={() => save()}>
       {previous !== undefined ? 'Valider' : last ? 'Valider la manche' : 'Suivant'}
       {last || previous !== undefined ? <Check /> : <ArrowRight />}
     </button>
@@ -241,7 +271,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
       </div>
       {classic ? (
         <div ref={viewport} className="gridScroll">
-          <ScoreTable b={b} at={at} choose={choose} />
+          <ScoreTable b={b} at={at} choose={choose} onCellPointerDown={keepKeyboard} />
         </div>
       ) : paper ? (
         <div ref={viewport} className="paperScroll">
@@ -259,7 +289,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
             >
               <span className="line">
                 <Pawn player={p} table={players} />
-                <span className="truncate">{p.name}</span>
+                <FittedName text={p.name} min={12} />
               </span>
               {totals && <Total b={b} id={p.id} />}
               <span className="entry">
@@ -273,30 +303,43 @@ export function ScoreGrid({ board: b }: { board: Board }) {
           ))}
         </div>
       ) : (
-        <div className="arcStage">
-          <div className="arcStrip" ref={viewport}>
+        <div className={'arcStage' + (compact ? ' crowded' : '')}>
+          <div
+            className="arcStrip"
+            ref={viewport}
+            style={
+              compact ? { gridTemplateColumns: 'repeat(' + columns + ', minmax(56px, 1fr))' } : undefined
+            }
+          >
             {players.map((p) => (
               <button
                 key={p.id}
                 aria-current={p.id === player.id ? 'true' : undefined}
                 onClick={() => choose({ row: row.id, player: p.id })}
               >
-                <span className="truncate">
-                  <span style={{ color: p.color }}>
-                    <Circle size={14} fill="currentColor" />
-                  </span>
-                  {p.name}
+                <span className="arcName">
+                  {(!compact || !totals) && (
+                    <Circle color={p.color} size={compact ? 8 : 13} fill={p.color} />
+                  )}
+                  <FittedName text={p.name} min={10} />
                 </span>
-                {totals && <Total b={b} id={p.id} />}
+                {totals && (
+                  <span className="arcTotal">
+                    {compact && <Circle color={p.color} size={9} fill={p.color} />}
+                    {b.complete.length ? <Total b={b} id={p.id} /> : '–'}
+                  </span>
+                )}
               </button>
             ))}
           </div>
           <div className="mascot">
-            <img src={pion} alt="" />
+            <ArcadePawn color={player.color} />
             <h2>
               Score
-              <br />
-              de {player.name}
+              <FittedName
+                text={(/^[aàâeéèêëiîïoôuùûüœ]/i.test(player.name) ? 'd’' : 'de ') + player.name}
+                min={18}
+              />
             </h2>
           </div>
           <div className="arcEntry">
@@ -305,10 +348,16 @@ export function ScoreGrid({ board: b }: { board: Board }) {
             </button>
             <output
               data-empty={value === ''}
-              style={{ fontSize: value.length > 4 ? 'clamp(28px,10vw,50px)' : undefined }}
+              style={
+                value.length > 2
+                  ? { fontSize: `min(1em, calc((100cqw - 145px) / ${value.length * 0.62}))` }
+                  : undefined
+              }
             >
-              {value || '0'}
-              <small> pts</small>
+              {value}
+              <small>
+                <span> pts</span>
+              </small>
             </output>
             <button className="icon" aria-label="Joueur suivant" onClick={() => move(1)}>
               <ChevronRight />
@@ -326,18 +375,16 @@ export function ScoreGrid({ board: b }: { board: Board }) {
           <div className="line">
             <Pawn player={player} table={players} />
             <div className="min-w-0">
-              <h3 className="truncate">À toi, {player.name}</h3>
+              <h3>
+                <FittedName text={'À toi, ' + player.name} min={14} />
+              </h3>
               <div className="muted">
                 {label} · {row.scores.size}/{players.length} scores saisis
               </div>
             </div>
           </div>
           <div className="line my-3">
-            <button
-              className="icon"
-              aria-label="Retirer un point"
-              onClick={() => setRaw(String(Math.max(-9999999, (Number(value) || 0) - 1)))}
-            >
+            <button className="icon" aria-label="Retirer un point" onClick={() => adjust(-1)}>
               <Minus />
             </button>
             <input
@@ -346,9 +393,14 @@ export function ScoreGrid({ board: b }: { board: Board }) {
               placeholder="0"
               aria-label={'Score de ' + player.name}
               value={value}
-              onFocus={(e) => e.target.select()}
+              onFocus={(e) => {
+                inputMode.current = 'keyboard'
+                e.target.select()
+              }}
               onChange={(e) => {
                 if (/^-?\d{0,7}$/.test(e.target.value)) {
+                  if (writing.current) return
+                  inputMode.current = 'keyboard'
                   setRaw(e.target.value)
                   warn('')
                 }
@@ -360,16 +412,17 @@ export function ScoreGrid({ board: b }: { board: Board }) {
                 }
               }}
             />
-            <button
-              className="icon"
-              aria-label="Ajouter un point"
-              onClick={() => setRaw(String(Math.min(9999999, (Number(value) || 0) + 1)))}
-            >
+            <button className="icon" aria-label="Ajouter un point" onClick={() => adjust(1)}>
               <Plus />
             </button>
           </div>
           <div className="line">
-            <button className="icon" aria-label="Inverser le signe" onClick={() => type('sign')}>
+            <button
+              className="icon"
+              aria-label="Inverser le signe"
+              onPointerDown={keepKeyboard}
+              onClick={() => type('sign')}
+            >
               <span>±</span>
             </button>
             {next}

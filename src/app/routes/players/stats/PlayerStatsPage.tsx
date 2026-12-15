@@ -1,3 +1,4 @@
+import { FittedName } from '@/components/players/FittedName'
 import { Link, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -69,7 +70,9 @@ export function PlayerStatsPage() {
       </Link>
       <div className="line">
         <Pawn player={player} />
-        <h1 className="grow truncate">{player.name}</h1>
+        <h1 className="grow">
+          <FittedName text={player.name} min={16} />
+        </h1>
         <Link
           className={buttonVariants({ variant: 'secondary' })}
           to="/players/$playerId"

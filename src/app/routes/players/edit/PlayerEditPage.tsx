@@ -1,3 +1,4 @@
+import { PLAYER_NAME_MAX, validPlayerName } from '@/lib/playerName'
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { playersRepository } from '@/data/repositories/playersRepository'
@@ -46,7 +47,7 @@ export function PlayerEditPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !playerId) return
+    if (!validPlayerName(name, player?.name) || !playerId) return
 
     setIsSubmitting(true)
     try {
@@ -157,8 +158,15 @@ export function PlayerEditPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nom du joueur"
+            aria-describedby="name-limit"
+            maxLength={PLAYER_NAME_MAX}
             required
           />
+          <p className="muted" id="name-limit">
+            {name.length > PLAYER_NAME_MAX && name === player.name
+              ? `Nom actuel conservé. Pour le modifier, choisis ${PLAYER_NAME_MAX} caractères maximum.`
+              : `${PLAYER_NAME_MAX} caractères maximum.`}
+          </p>
         </div>
 
         {/* Color */}
@@ -197,7 +205,7 @@ export function PlayerEditPage() {
           </Button>
           <Button
             type="submit"
-            disabled={!name.trim() || isSubmitting}
+            disabled={!validPlayerName(name, player?.name) || isSubmitting}
             className="flex-1"
           >
             <Save className="h-4 w-4 mr-2" />

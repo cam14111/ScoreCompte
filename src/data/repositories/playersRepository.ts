@@ -1,3 +1,4 @@
+import { validPlayerName, PLAYER_NAME_MAX } from '@/lib/playerName'
 import { db, type Player, generateId, now } from '../db'
 import { markDataDirty } from './backupIntegration'
 
@@ -17,9 +18,11 @@ export const playersRepository = {
     avatarType: 'initial' | 'icon' | 'image'
     avatarValue: string
   }): Promise<Player> {
+    if (!validPlayerName(data.name)) throw Error('Limite le nom à ' + PLAYER_NAME_MAX + ' caractères.')
     const player: Player = {
       id: generateId(),
       ...data,
+      name: data.name.trim(),
       createdAt: now(),
       updatedAt: now(),
     }
@@ -30,6 +33,11 @@ export const playersRepository = {
   },
 
   async update(id: string, data: Partial<Omit<Player, 'id' | 'createdAt'>>): Promise<void> {
+    if (data.name !== undefined) {
+      if (!validPlayerName(data.name, (await db.players.get(id))?.name))
+        throw Error('Limite le nom à ' + PLAYER_NAME_MAX + ' caractères.')
+      data = { ...data, name: data.name.trim() }
+    }
     await db.players.update(id, {
       ...data,
       updatedAt: now(),
