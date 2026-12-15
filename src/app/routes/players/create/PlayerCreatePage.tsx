@@ -9,11 +9,10 @@ import { ColorPicker } from '@/components/players/ColorPicker'
 import { AvatarPicker } from '@/components/players/AvatarPicker'
 import { PlayerAvatar } from '@/components/players/PlayerAvatar'
 import { ArrowLeft, Save } from 'lucide-react'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { showAlert } from '@/lib/messages'
 
 export function PlayerCreatePage() {
   const navigate = useNavigate()
-  const { showAlert } = useAlertDialog()
   const [name, setName] = useState('')
   const [color, setColor] = useState('#3b82f6')
   const [avatarType, setAvatarType] = useState<'initial' | 'icon' | 'image'>('initial')

@@ -11,7 +11,7 @@ import { Mascot } from '@/components/game/Mascot'
 import { ModelForm } from '@/components/game/ModelForm'
 import { TableAvatars } from '@/components/players/Pawn'
 import { useState } from 'react'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { showAlert } from '@/lib/messages'
 
 export function HomePage() {
   const location = useLocation()
@@ -20,7 +20,6 @@ export function HomePage() {
   const models = useLiveQuery(() => gameModelsRepository.getAll(true), []) ?? []
   const navigate = useNavigate()
   const [busy, lock] = useState(false)
-  const { showAlert } = useAlertDialog()
   if (hash.startsWith('#modele=')) {
     const shared = readModelLink(hash)
     if (!shared)
@@ -74,7 +73,11 @@ export function HomePage() {
       await navigate({ to: '/games/$gameId', params: { gameId: game.id } })
     } catch (e) {
       lock(false)
-      showAlert({ message: String(e) })
+      showAlert({
+        type: 'error',
+        title: 'Revanche indisponible',
+        message: e instanceof Error ? e.message : 'Réessaie dans un instant.',
+      })
     }
   }
   return (

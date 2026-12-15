@@ -8,7 +8,7 @@ import { gameModelsRepository as models } from '@/data/repositories/gameModelsRe
 import { playersRepository } from '@/data/repositories/playersRepository'
 import { db, type GameModel, type Player, generateId } from '@/data/db'
 import { readBoards, rules, type Board } from '@/data/board'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { showAlert } from '@/lib/messages'
 import { scoring, RuleFields } from '@/components/game/Rules'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -50,7 +50,6 @@ function Setup({
   table?: string
 }) {
   const navigate = useNavigate()
-  const { showAlert } = useAlertDialog()
   const storage = ['table-v3', model, evening, table].join(':')
   const previous = boards.find((b) => b.game.id === table) ?? boards[0]
   const last = previous?.players.filter((p) => !p.deletedAt).map((p) => p.id) ?? []
@@ -131,7 +130,11 @@ function Setup({
       (name) => !chosen.some((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase()),
     )
     if (fresh.length + ids.length > max) {
-      showAlert({ message: 'Cette table accepte au maximum ' + max + ' joueurs.' })
+      showAlert({
+        type: 'warning',
+        title: 'Table complète',
+        message: 'Cette table accepte au maximum ' + max + ' joueurs.',
+      })
       return
     }
     lock(true)
@@ -168,7 +171,11 @@ function Setup({
       enter('')
       input.current?.focus()
     } catch {
-      showAlert({ message: 'Impossible d’ajouter ces joueurs.' })
+      showAlert({
+        type: 'error',
+        title: 'Ajout impossible',
+        message: 'Vérifie les prénoms des invités et réessaie.',
+      })
     } finally {
       lock(false)
     }
@@ -193,7 +200,11 @@ function Setup({
       await navigate({ to: '/games/$gameId', params: { gameId: game.id }, replace: true })
     } catch (e) {
       lock(false)
-      showAlert({ message: String(e) })
+      showAlert({
+        type: 'error',
+        title: 'Partie impossible à créer',
+        message: e instanceof Error ? e.message : 'Réessaie dans un instant.',
+      })
     }
   }
   const gap = min - ids.length

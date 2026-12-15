@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { gameModelsRepository as repo } from '@/data/repositories/gameModelsRepository'
 import { RuleFields, scoring, type Template } from './Rules'
 import type { GameModel } from '@/data/db'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { askConfirmation, showAlert } from '@/lib/messages'
 
 export function ModelForm({
   existing,
@@ -26,7 +26,6 @@ export function ModelForm({
   })
   const [busy, lock] = useState(false)
   const navigate = useNavigate()
-  const { showAlert } = useAlertDialog()
   async function run(action: () => Promise<unknown>) {
     if (busy) return
     lock(true)
@@ -34,7 +33,11 @@ export function ModelForm({
       await action()
       await navigate({ to: '/models' })
     } catch (e) {
-      showAlert({ type: 'error', message: String(e) })
+      showAlert({
+        type: 'error',
+        title: 'Modification impossible',
+        message: e instanceof Error ? e.message : 'Réessaie dans un instant.',
+      })
     } finally {
       lock(false)
     }
@@ -47,6 +50,8 @@ export function ModelForm({
     )
     if (found) {
       showAlert({
+        title: 'Nom déjà utilisé',
+        type: 'warning',
         message: found.isHidden
           ? 'Ce jeu est masqué dans la bibliothèque. Tu peux le réafficher ou renommer la variante.'
           : 'Ce nom existe déjà. Donne un nom distinct à ta variante.',
@@ -60,8 +65,27 @@ export function ModelForm({
   return (
     <form
       className="page narrow space-y-5"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
+        const invalid = e.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+        if (invalid) {
+          invalid.focus()
+          showAlert({
+            type: 'warning',
+            title: 'Réglage à corriger',
+            message:
+              invalid.type === 'number' ? (
+                <>
+                  Pour le champ <strong>{invalid.labels?.[0]?.textContent?.trim()}</strong>, choisis un
+                  nombre entier entre {invalid.min} et {invalid.max}.
+                </>
+              ) : (
+                'Donne un nom à ton modèle.'
+              ),
+          })
+          return
+        }
         void save()
       }}
     >
@@ -129,9 +153,20 @@ export function ModelForm({
           {existing.isPredefined ? (
             <Button
               variant="outline"
-              onClick={() =>
-                confirm('Revenir aux réglages d’origine ?') && run(() => repo.restore(existing.id))
-              }
+              onClick={async () => {
+                const accepted = await askConfirmation({
+                  type: 'restore',
+                  title: 'Réinitialiser le modèle ?',
+                  message: (
+                    <>
+                      Les réglages d’origine de <strong>{existing.name}</strong> remplaceront tes
+                      modifications.
+                    </>
+                  ),
+                  confirmText: 'Réinitialiser',
+                })
+                if (accepted) await run(() => repo.restore(existing.id))
+              }}
             >
               <RotateCcw />
               Réinitialiser
@@ -139,14 +174,26 @@ export function ModelForm({
           ) : (
             <Button
               variant="destructive"
-              onClick={() =>
-                confirm('Supprimer ce modèle ?') &&
-                run(async () => {
+              onClick={async () => {
+                const accepted = await askConfirmation({
+                  type: 'delete',
+                  title: 'Supprimer le modèle ?',
+                  message: (
+                    <>
+                      Le modèle <strong>{existing.name}</strong> sera retiré de ta bibliothèque. Tes
+                      parties terminées seront conservées.
+                    </>
+                  ),
+                  confirmText: 'Supprimer',
+                  destructive: true,
+                })
+                if (!accepted) return
+                await run(async () => {
                   if (!(await repo.canDelete(existing.id)))
                     throw Error('Ce modèle est utilisé dans une partie en cours.')
                   await repo.softDelete(existing.id)
                 })
-              }
+              }}
             >
               <Trash2 />
               Supprimer

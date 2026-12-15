@@ -23,13 +23,15 @@ import { haptic, useStyle } from '@/state/style'
 import { Appearance } from '@/app/layout/Drawer'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/Dialog'
+import { MessageDialog } from '@/components/ui/MessageDialog'
+import { currentMessage, showAlert } from '@/lib/messages'
 import { Pawn } from '@/components/players/Pawn'
 import { ScoreTable, rowsOf, nextCell, Total, blank, type Position } from './ScoreTable'
 import { ArcadePawn } from './ArcadePawn'
 import { FittedName } from '@/components/players/FittedName'
 import de from '@/assets/de.png'
 
-type Sheet = 'options' | 'history' | 'finish' | 'delete' | 'limit' | 'discard'
+type Sheet = 'options' | 'history' | 'finish' | 'delete' | 'limit' | 'discard' | 'abandon'
 export function ScoreGrid({ board: b }: { board: Board }) {
   const { game, players } = b
   const style = useStyle()
@@ -40,7 +42,6 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   const [selection, select] = useState<Position>(() => nextCell(b))
   const [removeId, setRemoveId] = useState('')
   const [raw, setRaw] = useState<string>()
-  const [error, warn] = useState('')
   const [undo, setUndo] = useState<Edit>()
   const [busy, lock] = useState(false)
   const writing = useRef(false)
@@ -77,7 +78,6 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     inputMode.current = 'buttons'
     input.current?.blur()
     setRaw(String(Math.max(-9999999, Math.min(9999999, (Number(value) || 0) + step))))
-    warn('')
   }
   function choose(p: Position, arrow = false) {
     if (writing.current) return
@@ -91,7 +91,6 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     }
     select(p)
     if (changed) setRaw(undefined)
-    warn('')
     open(undefined)
     if (focus && sheet) requestAnimationFrame(focusScore)
   }
@@ -104,11 +103,14 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     if (writing.current) return
     writing.current = true
     lock(true)
-    warn('')
     try {
       await task()
     } catch (e) {
-      warn(e instanceof Error ? e.message : 'Impossible d’enregistrer le score.')
+      showAlert({
+        type: 'error',
+        title: 'Enregistrement impossible',
+        message: e instanceof Error ? e.message : 'Réessaie dans un instant.',
+      })
       open(undefined)
     } finally {
       writing.current = false
@@ -118,7 +120,12 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   function save(target?: Position) {
     if (classic && !sheet && inputMode.current === 'keyboard') focusScore()
     if (!valid) {
-      warn('Saisis un nombre, même si le score est zéro.')
+      showAlert({
+        type: 'warning',
+        title: 'Score manquant',
+        message: 'Saisis un nombre, même si le score est zéro.',
+        buttonText: 'Retour au jeu',
+      })
       return
     }
     void perform(async () => {
@@ -157,13 +164,13 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     else v = v.replace(/^(-?)0$/, '$1') + key
     if (/^-?\d{0,7}$/.test(v)) {
       setRaw(v)
-      warn('')
     }
   }
   useEffect(() => {
     function press(e: KeyboardEvent) {
       if (
         sheet ||
+        currentMessage() ||
         e.target instanceof HTMLAnchorElement ||
         e.ctrlKey ||
         e.altKey ||
@@ -365,11 +372,6 @@ export function ScoreGrid({ board: b }: { board: Board }) {
           </div>
         </div>
       )}
-      {error && (
-        <p role="alert" className="notice">
-          {error}
-        </p>
-      )}
       {classic ? (
         <div className="classicDock">
           <div className="line">
@@ -402,7 +404,6 @@ export function ScoreGrid({ board: b }: { board: Board }) {
                   if (writing.current) return
                   inputMode.current = 'keyboard'
                   setRaw(e.target.value)
-                  warn('')
                 }
               }}
               onKeyDown={(e) => {
@@ -444,7 +445,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
           {next}
         </div>
       )}
-      <Dialog open={!!sheet} onOpenChange={() => open(undefined)}>
+      <Dialog open={sheet === 'options' || sheet === 'history'} onOpenChange={() => open(undefined)}>
         <DialogContent className="space-y-4">
           {sheet === 'options' && (
             <>
@@ -507,38 +508,51 @@ export function ScoreGrid({ board: b }: { board: Board }) {
               )}
             </>
           )}
-          {sheet === 'delete' && (
+          <Button className="w-full" variant="outline" onClick={() => open(undefined)}>
+            Fermer
+          </Button>
+        </DialogContent>
+      </Dialog>
+      {sheet === 'delete' && (
+        <MessageDialog
+          type="delete"
+          title={`Supprimer la manche ${b.rounds.findIndex((r) => r.id === removeId) + 1} ?`}
+          message="Tous les scores de cette manche seront supprimés. Les totaux seront recalculés."
+          onDismiss={() => open(undefined)}
+        >
+          <button onClick={() => open(undefined)}>Retour au jeu</button>
+          <button
+            className="danger"
+            disabled={busy}
+            onClick={() =>
+              perform(async () => {
+                const after = await games.deleteRound(game.id, removeId)
+                select(nextCell(after))
+                setRemoveId('')
+                setUndo(undefined)
+                setRaw(undefined)
+                open(undefined)
+              })
+            }
+          >
+            Confirmer la suppression
+          </button>
+        </MessageDialog>
+      )}
+      {(sheet === 'finish' || sheet === 'limit' || sheet === 'discard') && (
+        <MessageDialog
+          key={sheet}
+          type={sheet === 'discard' || !b.complete.length ? 'warning' : 'finish'}
+          title={
+            sheet === 'limit'
+              ? b.limit
+              : sheet === 'discard'
+                ? 'Écarter les scores incomplets ?'
+                : 'Terminer la partie ?'
+          }
+          onDismiss={() => open(undefined)}
+          message={
             <>
-              <DialogTitle>
-                Supprimer la manche {b.rounds.findIndex((r) => r.id === removeId) + 1} et ses scores ?
-              </DialogTitle>
-              <Button
-                variant="destructive"
-                disabled={busy}
-                onClick={() =>
-                  perform(async () => {
-                    const after = await games.deleteRound(game.id, removeId)
-                    select(nextCell(after))
-                    setRemoveId('')
-                    setUndo(undefined)
-                    setRaw(undefined)
-                    open(undefined)
-                  })
-                }
-              >
-                Confirmer la suppression
-              </Button>
-            </>
-          )}
-          {(sheet === 'finish' || sheet === 'limit' || sheet === 'discard') && (
-            <>
-              <DialogTitle>
-                {sheet === 'limit'
-                  ? b.limit
-                  : sheet === 'discard'
-                    ? 'Écarter les scores incomplets ?'
-                    : 'Terminer la partie ?'}
-              </DialogTitle>
               {raw !== undefined && <p>Le score en cours de saisie n’est pas validé.</p>}
               {pending && (
                 <p>
@@ -551,51 +565,73 @@ export function ScoreGrid({ board: b }: { board: Board }) {
                   <p>
                     {roundsLabel(b.complete.length)} validée{b.complete.length > 1 ? 's' : ''}.
                   </p>
-                  {totals && <p>{summary(b)}</p>}
-                  <Button
-                    disabled={busy}
-                    className="w-full"
-                    onClick={() => (pending && sheet !== 'discard' ? open('discard') : finish())}
-                  >
-                    {pending && sheet !== 'discard'
-                      ? 'Ignorer les manches incomplètes'
-                      : 'Confirmer le résultat'}
-                  </Button>
+                  {totals && (
+                    <p>
+                      <strong>{summary(b)}</strong>
+                    </p>
+                  )}
                 </>
               ) : (
-                <>
-                  <p>
-                    Aucune manche complète. Tu peux reprendre plus tard ou abandonner sans modifier les
-                    statistiques.
-                  </p>
-                  <Link className="navlink" to="/games">
-                    Reprendre plus tard
-                  </Link>
-                  <Button
-                    variant="destructive"
-                    onClick={() => {
-                      if (confirm('Abandonner cette partie et retirer ses scores ?'))
-                        void perform(async () => {
-                          await games.softDelete(game.id)
-                          await navigate({ to: '/games', replace: true })
-                        })
-                    }}
-                  >
-                    Abandonner sans compter
-                  </Button>
-                </>
+                <p>
+                  Aucune manche complète. Tu peux reprendre plus tard ou abandonner sans modifier les
+                  statistiques.
+                </p>
               )}
             </>
+          }
+        >
+          <button onClick={() => open(undefined)}>
+            {sheet === 'limit' ? 'Continuer à jouer' : 'Retour au jeu'}
+          </button>
+          {b.complete.length ? (
+            <button
+              disabled={busy}
+              className={sheet === 'discard' ? 'danger' : 'primary'}
+              onClick={() => (pending && sheet !== 'discard' ? open('discard') : finish())}
+            >
+              {pending && sheet !== 'discard'
+                ? 'Ignorer les manches incomplètes'
+                : 'Confirmer le résultat'}
+            </button>
+          ) : (
+            <>
+              <Link className="primary" to="/games">
+                Reprendre plus tard
+              </Link>
+              <button className="danger" onClick={() => open('abandon')}>
+                Abandonner sans compter
+              </button>
+            </>
           )}
-          <Button className="w-full" variant="outline" onClick={() => open(undefined)}>
-            {sheet === 'limit'
-              ? 'Continuer à jouer'
-              : sheet === 'options' || sheet === 'history'
-                ? 'Fermer'
-                : 'Retour au jeu'}
-          </Button>
-        </DialogContent>
-      </Dialog>
+        </MessageDialog>
+      )}
+      {sheet === 'abandon' && (
+        <MessageDialog
+          type="delete"
+          title="Abandonner la partie ?"
+          message={
+            <>
+              La partie <strong>{name}</strong> et ses scores seront supprimés. Elle ne comptera pas dans
+              les statistiques.
+            </>
+          }
+          onDismiss={() => open('finish')}
+        >
+          <button onClick={() => open('finish')}>Annuler</button>
+          <button
+            className="danger"
+            disabled={busy}
+            onClick={() =>
+              perform(async () => {
+                await games.softDelete(game.id)
+                await navigate({ to: '/games', replace: true })
+              })
+            }
+          >
+            Abandonner
+          </button>
+        </MessageDialog>
+      )}
     </div>
   )
 }

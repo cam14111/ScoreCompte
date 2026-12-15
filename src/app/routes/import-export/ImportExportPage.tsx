@@ -5,19 +5,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/Button'
 import { Label } from '@/components/ui/Label'
 import { Switch } from '@/components/ui/Switch'
-import { Download, Upload, FileJson, FileSpreadsheet, AlertCircle, CheckCircle } from 'lucide-react'
+import { Download, Upload, FileJson, FileSpreadsheet } from 'lucide-react'
 import {
   exportToJSON,
   downloadJSON,
   exportToCSV,
   downloadCSV,
   importFromJSON,
+  validateImportData,
   ExportData,
 } from '@/lib/exportImport'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { askConfirmation, showAlert } from '@/lib/messages'
 
 export function ImportExportPage() {
-  const { showAlert } = useAlertDialog()
   const [includeInProgress, setIncludeInProgress] = useState(true)
   const [includeFinished, setIncludeFinished] = useState(true)
   const [includePlayers, setIncludePlayers] = useState(true)
@@ -25,10 +25,6 @@ export function ImportExportPage() {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
-  const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  )
-
   const handleExportJSON = async () => {
     setIsExporting(true)
     try {
@@ -73,44 +69,55 @@ export function ImportExportPage() {
     if (!file) return
 
     setIsImporting(true)
-    setImportMessage(null)
+    event.target.value = ''
 
     try {
       const text = await file.text()
       const data: ExportData = JSON.parse(text)
 
-      event.target.value = ''
-      const effect =
-        importMode === 'replace'
-          ? 'Toutes les données de cet appareil seront remplacées, y compris les éléments absents du fichier.'
-          : 'Seuls les éléments dont les identifiants sont nouveaux seront ajoutés.'
-      if (
-        !confirm(
-          effect +
-            '\n' +
-            (data.players?.length ?? 0) +
-            ' joueurs et ' +
-            (data.games?.length ?? 0) +
-            ' parties dans le fichier. Continuer ?',
-        )
-      )
+      const validation = validateImportData(data)
+      if (!validation.valid) {
+        showAlert({ title: 'Fichier invalide', type: 'error', message: validation.error })
         return
-      const result = await importFromJSON(data, importMode)
-
-      setImportMessage({
-        type: result.success ? 'success' : 'error',
-        text: result.message,
-      })
-
-      if (result.success) {
-        markDataDirty()
-        event.target.value = ''
       }
+      const players = data.players?.length ?? 0
+      const games = data.games?.length ?? 0
+      const replace = importMode === 'replace'
+      const confirmed = await askConfirmation({
+        type: replace ? 'warning' : 'restore',
+        title: replace ? 'Remplacer tes données ?' : 'Importer les données ?',
+        message: (
+          <>
+            <p>
+              <strong>{file.name}</strong>
+            </p>
+            <p>
+              {players} joueur{players > 1 ? 's' : ''} · {games} partie{games > 1 ? 's' : ''}
+            </p>
+            <p>
+              {replace
+                ? 'Toutes les données de cet appareil seront remplacées, y compris les éléments absents du fichier.'
+                : 'Seuls les nouveaux éléments seront ajoutés. Tes données actuelles seront conservées.'}
+            </p>
+          </>
+        ),
+        confirmText: replace ? 'Remplacer' : 'Importer',
+        destructive: replace,
+      })
+      if (!confirmed) return
+      const result = await importFromJSON(data, importMode)
+      if (result.success) markDataDirty()
+      showAlert({
+        title: result.success ? 'Import terminé' : 'Import impossible',
+        type: result.success ? 'success' : 'error',
+        message: result.message,
+      })
     } catch (error) {
       console.error('Import error:', error)
-      setImportMessage({
+      showAlert({
+        title: 'Fichier illisible',
         type: 'error',
-        text: `Erreur lors de l'import : ${error instanceof Error ? error.message : 'Fichier invalide'}`,
+        message: 'Choisis un fichier JSON exporté depuis ScoreCompte.',
       })
     } finally {
       setIsImporting(false)
@@ -235,23 +242,6 @@ export function ImportExportPage() {
               </button>
             </div>
           </div>
-
-          {importMessage && (
-            <div
-              className={`p-4 rounded-lg border flex items-start gap-3 ${
-                importMessage.type === 'success'
-                  ? 'bg-green-500/10 border-green-500/50 text-green-500'
-                  : 'bg-red-500/10 border-red-500/50 text-red-500'
-              }`}
-            >
-              {importMessage.type === 'success' ? (
-                <CheckCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="h-5 w-5 flex-shrink-0 mt-0.5" />
-              )}
-              <p className="text-sm">{importMessage.text}</p>
-            </div>
-          )}
 
           <div className="relative">
             <input

@@ -8,17 +8,13 @@ import { Label } from '@/components/ui/Label'
 import { ColorPicker } from '@/components/players/ColorPicker'
 import { AvatarPicker } from '@/components/players/AvatarPicker'
 import { PlayerAvatar } from '@/components/players/PlayerAvatar'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ArrowLeft, Save, Trash2, BarChart3 } from 'lucide-react'
 import type { Player } from '@/data/db'
-import { useAlertDialog } from '@/contexts/AlertContext'
-import { useConfirm } from '@/hooks/useDialog'
+import { askConfirmation, showAlert } from '@/lib/messages'
 
 export function PlayerEditPage() {
   const navigate = useNavigate()
   const { playerId } = useParams({ strict: false }) as { playerId: string }
-  const { showAlert } = useAlertDialog()
-  const { isOpen, options, confirm, handleConfirm, handleCancel } = useConfirm()
   const [player, setPlayer] = useState<Player | null>(null)
   const [name, setName] = useState('')
   const [color, setColor] = useState('#3b82f6')
@@ -74,9 +70,10 @@ export function PlayerEditPage() {
   const handleDeleteClick = async () => {
     if (!playerId || !player) return
 
-    const confirmed = await confirm({
-      title: 'Supprimer le joueur',
-      message: `Êtes-vous sûr de vouloir supprimer ${player.name} ?\n\nCette action est irréversible.`,
+    const confirmed = await askConfirmation({
+      type: 'delete',
+      title: 'Supprimer le joueur ?',
+      message: <>Le profil de <strong>{player.name}</strong> sera définitivement supprimé.</>,
       destructive: true,
       confirmText: 'Supprimer',
       cancelText: 'Annuler'
@@ -102,18 +99,6 @@ export function PlayerEditPage() {
   }
 
   return (
-    <>
-      <ConfirmDialog
-        open={isOpen}
-        onOpenChange={handleCancel}
-        title={options?.title}
-        message={options?.message || ''}
-        confirmText={options?.confirmText}
-        cancelText={options?.cancelText}
-        destructive={options?.destructive}
-        onConfirm={handleConfirm}
-        onCancel={handleCancel}
-      />
       <div className="container mx-auto p-4 max-w-2xl">
         <div className="mb-6">
           <div className="flex items-center justify-between mb-2">
@@ -214,6 +199,5 @@ export function PlayerEditPage() {
         </div>
       </form>
       </div>
-    </>
   )
 }

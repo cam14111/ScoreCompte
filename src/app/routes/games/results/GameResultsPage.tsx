@@ -8,7 +8,7 @@ import { gamesRepository } from '@/data/repositories/gamesRepository'
 import { Podium } from '@/components/game/Podium'
 import { Evening } from '@/components/game/Evening'
 import { ScoreTable } from '@/components/game/ScoreTable'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { showAlert } from '@/lib/messages'
 import { Button } from '@/components/ui/Button'
 import { resultCard, shareResult } from '@/lib/resultCard'
 
@@ -18,7 +18,6 @@ export function GameResultsPage() {
   const b = boards?.find((b) => b.game.id === gameId)
   const [file, setFile] = useState<File>()
   const [busy, lock] = useState(false)
-  const { showAlert } = useAlertDialog()
   const navigate = useNavigate()
   useEffect(() => {
     let current = true
@@ -76,7 +75,11 @@ export function GameResultsPage() {
               const game = await gamesRepository.replay(b, b.game.eveningId)
               await navigate({ to: '/games/$gameId', params: { gameId: game.id } })
             } catch (e) {
-              showAlert({ message: String(e) })
+              showAlert({
+                type: 'error',
+                title: 'Revanche indisponible',
+                message: e instanceof Error ? e.message : 'Réessaie dans un instant.',
+              })
               lock(false)
             }
           }}

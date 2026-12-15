@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn'
 import { Label } from '@/components/ui/Label'
 import { Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { showAlert } from '@/lib/messages'
 
 // Redimensionne l'image en 256×256 max : réduit fortement la taille stockée
 // en base (et donc celle des exports/backups Google Drive)
@@ -57,7 +57,6 @@ export function AvatarPicker({
 }: AvatarPickerProps) {
   const [selectedTab, setSelectedTab] = useState<'initial' | 'icon' | 'image'>(type)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const { showAlert } = useAlertDialog()
 
   const handleTabChange = (newTab: 'initial' | 'icon' | 'image') => {
     setSelectedTab(newTab)
@@ -74,7 +73,7 @@ export function AvatarPicker({
     if (!file.type.startsWith('image/')) {
       showAlert({
         title: 'Fichier invalide',
-        message: 'Veuillez sélectionner une image.',
+        message: 'Choisis une image pour ton avatar.',
         type: 'error',
       })
       return
@@ -83,7 +82,7 @@ export function AvatarPicker({
     if (file.size > AVATAR_MAX_INPUT_SIZE) {
       showAlert({
         title: 'Image trop grande',
-        message: "L'image dépasse 8 Mo. Choisissez une image plus légère.",
+        message: "L'image dépasse 8 Mo. Choisis une image plus légère.",
         type: 'error',
       })
       return

@@ -14,7 +14,7 @@ export function ModelsListPage() {
   const models = useLiveQuery(() => repo.getAll(true), []) ?? []
   const [filter, set] = useState('Tous')
   const [share, setShare] = useState<GameModel>()
-  const [copy, setCopy] = useState('')
+  const [copy, setCopy] = useState<'ready' | 'copied' | 'manual'>('ready')
   const url = share ? modelLink(share) : ''
   const shown = models
     .filter((m) =>
@@ -70,7 +70,7 @@ export function ModelsListPage() {
                 className="icon"
                 aria-label={'Partager ' + m.name}
                 onClick={() => {
-                  setCopy('')
+                  setCopy('ready')
                   setShare(m)
                 }}
               >
@@ -113,19 +113,32 @@ export function ModelsListPage() {
           {share && (
             <QRCodeSVG className="mx-auto max-w-full h-auto" value={url} size={264} marginSize={4} />
           )}
-          <Button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(url)
-                setCopy('Copié !')
-              } catch {
-                setCopy('Lien à copier')
-                prompt('Copie ce lien', url)
-              }
-            }}
-          >
-            {copy || 'Copier le lien'}
-          </Button>
+          {copy === 'manual' ? (
+            <label className="block">
+              Copie ce lien pour partager le modèle
+              <input
+                autoFocus
+                readOnly
+                className="w-full border rounded-xl bg-card text-base p-3"
+                value={url}
+                onFocus={(event) => event.target.select()}
+                onClick={(event) => event.currentTarget.select()}
+              />
+            </label>
+          ) : (
+            <Button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url)
+                  setCopy('copied')
+                } catch {
+                  setCopy('manual')
+                }
+              }}
+            >
+              {copy === 'copied' ? 'Copié !' : 'Copier le lien'}
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => setShare(undefined)}>
             Fermer
           </Button>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { askConfirmation, showAlert } from '@/lib/messages'
 import { Link } from '@tanstack/react-router'
 import {
   ChevronRight,
@@ -29,6 +30,7 @@ export function GameCard({
   const { game, players, complete } = b
   const running = game.status === 'IN_PROGRESS'
   const n = complete.length
+  const started = new Date(game.startedAt)
   const Mark = [Tally5, Tally1, Tally2, Tally3, Tally4][n % 5]
   return (
     <div className={'gameCard ' + (resume ? 'resume' : '')}>
@@ -70,7 +72,7 @@ export function GameCard({
           </div>
           {!resume && (
             <span className="muted">
-              {new Date(game.startedAt).toLocaleString('fr-FR', {
+              {started.toLocaleString('fr-FR', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
               })}
@@ -94,9 +96,37 @@ export function GameCard({
         <Button
           variant="outline"
           className="mt-3"
-          onClick={() => {
-            if (confirm('Supprimer cette partie et ses scores ?'))
-              void gamesRepository.softDelete(game.id)
+          onClick={async () => {
+            const accepted = await askConfirmation({
+              type: 'delete',
+              title: 'Supprimer la partie ?',
+              message: (
+                <>
+                  <p>
+                    <strong>{titleOf(game)}</strong> ·{' '}
+                    {started.toLocaleDateString('fr-FR', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}{' '}
+                    à {started.toLocaleTimeString('fr-FR', { timeStyle: 'short' })}
+                  </p>
+                  <p>Cette partie et tous ses scores seront définitivement supprimés.</p>
+                </>
+              ),
+              confirmText: 'Supprimer',
+              destructive: true,
+            })
+            if (!accepted) return
+            try {
+              await gamesRepository.softDelete(game.id)
+            } catch {
+              showAlert({
+                type: 'error',
+                title: 'Suppression impossible',
+                message: 'La partie est toujours enregistrée. Réessaie dans un instant.',
+              })
+            }
           }}
         >
           <Trash2 />

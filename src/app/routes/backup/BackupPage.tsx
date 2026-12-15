@@ -24,10 +24,9 @@ import {
   useRestoreBackup,
 } from '@/hooks/useBackup'
 import { formatFileSize, formatRelativeTime } from '@/services/backup/utils'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { askConfirmation, showAlert } from '@/lib/messages'
 
 export function BackupPage() {
-  const { showAlert } = useAlertDialog()
   const { isAuthenticated, authState, isLoading: authLoading, signIn, signOut } = useGoogleAuth()
 
   const { config, lastBackup, isDirty, isOnline, queuedBackups, updateConfig } = useBackupStatus()
@@ -60,7 +59,7 @@ export function BackupPage() {
       await signOut()
       showAlert({
         title: 'Déconnexion réussie',
-        message: 'Vous êtes maintenant déconnecté de Google Drive',
+        message: 'Ton compte Google Drive est déconnecté.',
         type: 'success',
       })
     } catch (error) {
@@ -101,11 +100,26 @@ export function BackupPage() {
 
   const handleRestore = async (fileId: string, fileName: string) => {
     try {
-      const confirmed = window.confirm(
-        `Voulez-vous restaurer la sauvegarde "${fileName}" ?\n\nMode: ${
-          restoreMode === 'replace' ? 'Remplacement (tout effacer)' : 'Fusion'
-        }\n\nUne copie de sécurité sera créée avant la restauration.`,
-      )
+      const replace = restoreMode === 'replace'
+      const confirmed = await askConfirmation({
+        type: replace ? 'warning' : 'restore',
+        title: replace ? 'Remplacer tes données ?' : 'Fusionner les données ?',
+        message: (
+          <>
+            <p>
+              <strong>{fileName}</strong>
+            </p>
+            <p>
+              {replace
+                ? 'Cette sauvegarde remplacera toutes les données de cet appareil.'
+                : 'Les nouvelles données seront ajoutées. Les éléments déjà présents dans la sauvegarde et sur cet appareil seront mis à jour avec la version de Drive.'}
+            </p>
+            <p>Une copie de sécurité sera créée sur Drive avant la restauration.</p>
+          </>
+        ),
+        confirmText: replace ? 'Remplacer' : 'Fusionner',
+        destructive: replace,
+      })
 
       if (!confirmed) return
 
@@ -139,14 +153,25 @@ export function BackupPage() {
 
   const handleDelete = async (fileId: string, fileName: string) => {
     try {
-      const confirmed = window.confirm(`Voulez-vous vraiment supprimer la sauvegarde "${fileName}" ?`)
+      const confirmed = await askConfirmation({
+        type: 'delete',
+        title: 'Supprimer la sauvegarde ?',
+        message: (
+          <>
+            La copie <strong>{fileName}</strong> sera supprimée de Google Drive. Les données de cet
+            appareil seront conservées.
+          </>
+        ),
+        confirmText: 'Supprimer',
+        destructive: true,
+      })
 
       if (!confirmed) return
 
       await deleteBackup(fileId)
       showAlert({
         title: 'Suppression réussie',
-        message: 'Sauvegarde supprimée',
+        message: 'La copie a été supprimée de Google Drive.',
         type: 'success',
       })
     } catch (error) {
