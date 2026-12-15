@@ -15,8 +15,8 @@ export function ColorPicker({ value, onChange }: ColorPickerProps) {
           key={color.value}
           type="button"
           className={cn(
-            'h-10 w-10 rounded-full border-2 transition-all touch-manipulation relative',
-            value === color.value ? 'border-foreground scale-110' : 'border-transparent'
+            'h-10 w-10 max-w-full rounded-full border-2 transition-all touch-manipulation relative',
+            value === color.value ? 'border-foreground scale-110' : 'border-transparent',
           )}
           style={{ backgroundColor: color.value }}
           onClick={() => onChange(color.value)}

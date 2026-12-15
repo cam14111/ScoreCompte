@@ -42,11 +42,22 @@ class SettingsStore {
 
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute('content', THEME_COLORS[resolved])
+      meta.setAttribute(
+        'content',
+        getComputedStyle(document.body).backgroundColor || THEME_COLORS[resolved],
+      )
     }
   }
 
+  applyDefault(theme: ThemePreference) {
+    this.theme = theme
+    this.applyTheme()
+  }
+  refresh() {
+    this.applyTheme()
+  }
   init() {
+    if (document.documentElement.dataset.style === 'carnet') this.theme = 'light'
     try {
       const saved = localStorage.getItem(THEME_KEY)
       if (saved === 'system' || saved === 'light' || saved === 'dark') {

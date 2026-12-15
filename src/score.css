@@ -1,0 +1,673 @@
+/* La saisie occupe seulement la hauteur disponible. La table défile indépendamment. */
+.play {
+  height: 100%;
+  max-width: 680px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + clamp(6px, 2.4dvh, 26px)) 16px
+    max(16px, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.playtop {
+  flex: none;
+}
+.playtop > .line:first-child {
+  margin-inline: -8px;
+  gap: 8px;
+}
+.playtop h1 {
+  font-size: 32px;
+  letter-spacing: -0.02em;
+}
+.rule {
+  margin: 2px 0 0 45px;
+  color: var(--muted-color);
+  font-size: 15px;
+  font-weight: 750;
+}
+.headround {
+  margin-block: clamp(10px, 2.6dvh, 22px) 12px;
+}
+.headround h2 {
+  font-size: 26px;
+}
+.notice {
+  color: var(--coral);
+  font-size: 14px;
+  font-weight: 800;
+  padding: 5px;
+}
+.next {
+  height: clamp(48px, 7.3dvh, 65px);
+  width: 100%;
+  background: var(--cta);
+  color: var(--on);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 16px;
+  font-weight: 850;
+  font-size: 22px;
+}
+.keyboard {
+  flex: none;
+  margin-top: 12px;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 1.3dvh, 13px);
+  margin-bottom: clamp(10px, 2.1dvh, 18px);
+}
+.pad button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  min-height: 44px;
+  height: clamp(44px, 7.3dvh, 70px);
+  font-size: 32px;
+  font-weight: 850;
+  background: var(--soft);
+}
+.pad button svg,
+.classicDock .icon svg {
+  width: 29px;
+  height: 29px;
+  stroke-width: 2.5;
+}
+.pad button:active {
+  background: var(--cta);
+  color: var(--on);
+  transform: scale(0.95);
+}
+.gridScroll,
+.paperScroll {
+  min-height: 85px;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.scores {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-left: 1px solid var(--line);
+  width: 100%;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 600;
+  scroll-margin-block: 85px 60px;
+}
+.scores :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  height: clamp(40px, 5.4dvh, 50px);
+  overflow-wrap: anywhere;
+}
+.scores tr > th:first-child:not(:has(div)) {
+  width: 36px;
+  color: var(--muted-color);
+  font-size: 17px;
+}
+.scores thead th {
+  padding: 9px 2px 6px;
+  font-size: 15px;
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+  border-top: 1px solid var(--line);
+}
+.scores thead div,
+.scores th svg {
+  margin: 0 auto;
+}
+.scores thead .truncate {
+  margin-top: 3px;
+}
+.scores td button {
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.scores td button[aria-current='true'] {
+  background: hsl(var(--primary) / 0.19);
+  box-shadow: inset 0 0 0 3px var(--cta);
+  animation: cell 0.22s ease-out;
+}
+@keyframes cell {
+  from {
+    background: hsl(var(--primary) / 0.4);
+  }
+}
+.scores td button:focus-visible {
+  outline-offset: -4px;
+}
+.scores tfoot :is(td, th) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  height: clamp(44px, 5.9dvh, 56px);
+  font-size: 21px;
+  font-weight: 900;
+  background: var(--surface);
+}
+.scores tfoot td:has(.leading) {
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface));
+}
+.leading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: center;
+}
+.leading svg {
+  color: var(--gold);
+  stroke-width: 2.6;
+}
+.classicDock {
+  flex: none;
+  padding: 17px 0 5px;
+  border-top: 1px solid var(--line);
+}
+.classicDock h3 {
+  font-size: 20px;
+}
+.classicDock .icon {
+  border: 1.5px solid var(--line);
+  width: 55px;
+  height: 55px;
+  font-weight: 850;
+  font-size: 26px;
+}
+.classicDock input {
+  width: 0;
+  flex: 1;
+  color: inherit;
+  min-height: 58px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 15px;
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+}
+.classicDock input::placeholder {
+  color: var(--muted-color);
+}
+.classicDock .next {
+  height: 56px;
+  font-size: 19px;
+  border-radius: 12px;
+}
+.carnet {
+  padding-inline: 12px;
+}
+.carnet .playtop {
+  padding: 0 6px;
+}
+.carnet .playtop > .line:first-child {
+  gap: 7px;
+}
+.carnet h1 {
+  font-size: clamp(34px, 11vw, 50px);
+}
+.carnet .rule {
+  margin-left: 42px;
+}
+.carnet h2 {
+  font-size: 31px;
+}
+.carnet .headround {
+  margin-bottom: 8px;
+}
+.carnet .playtop img {
+  width: clamp(48px, 17vw, 74px);
+}
+.carnet .playtop .coral {
+  color: var(--coral);
+}
+.carnet .headround button {
+  min-height: 44px;
+}
+.paperRow {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) 24% 28%;
+  gap: 5px;
+  align-items: center;
+  width: 100%;
+  min-height: clamp(48px, 6.95dvh, 62px);
+  font-weight: 850;
+  font-size: 21px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  padding: 0 9px;
+}
+.paperRow > span:first-child {
+  text-align: left;
+  min-width: 0;
+}
+.paperRow:before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 0;
+  bottom: -1px;
+  border-left: 1px solid var(--coral);
+}
+.paperRow > .line,
+.paperLabels > span:first-child {
+  padding-left: 12px;
+}
+.paperRow.hideSum {
+  grid-template-columns: minmax(0, 1fr) 30%;
+}
+.paperLabels {
+  min-height: 44px;
+  font-size: 17px;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+.paperRow[aria-current='true'] {
+  background: color-mix(in srgb, #ffab36 23%, transparent);
+}
+.paperRow:not(.paperLabels) > span:nth-child(2) {
+  font-size: 28px;
+  font-weight: 950;
+}
+.paperRow .entry {
+  color: var(--muted-color);
+  font-size: 23px;
+}
+.paperRow .entry span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 3px solid #e09705;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.paperRow .entry span:empty:after {
+  content: '';
+  height: 22px;
+  border-right: 2px solid var(--fg);
+  animation: blink 1.15s step-end infinite;
+}
+.paperRow .leading {
+  flex-direction: row-reverse;
+}
+.carnet .next {
+  border-radius: 14px;
+  height: clamp(48px, 6.3dvh, 60px);
+}
+.arcade {
+  padding-inline: 17px;
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.arcade .playtop h1 {
+  font-size: 34px;
+}
+.arcade .rule {
+  margin-left: 35px;
+  font-weight: 800;
+}
+.arcStage {
+  display: flex;
+  flex-direction: column;
+  min-height: 180px;
+  flex: 1;
+  justify-content: space-evenly;
+}
+.arcStrip {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow: auto;
+  padding-top: 22px;
+  scrollbar-width: thin;
+}
+.arcStrip button {
+  flex: 1 0 68px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 4px solid transparent;
+  padding-bottom: 6px;
+}
+.arcStrip button[aria-current='true'] {
+  border-color: var(--cta);
+}
+.arcStrip button > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 850;
+  max-width: 100%;
+}
+.arcStrip button > span:nth-child(2) {
+  font: 31px/1.1 Lilita;
+}
+.arcStrip .leading {
+  position: relative;
+}
+.arcStrip .leading svg {
+  position: absolute;
+  top: -42px;
+  fill: var(--gold);
+}
+.arcade .mascot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  margin-top: 5px;
+}
+.mascot img {
+  height: clamp(64px, 17dvh, 155px);
+  filter: drop-shadow(0 0 26px #a540fd9c);
+}
+.mascot h2 {
+  font-size: clamp(27px, 5.9dvh, 54px);
+  line-height: 0.98;
+  transform: rotate(-5deg);
+  max-width: 54%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.arcEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.arcEntry output {
+  font: clamp(48px, 13dvh, 115px)/1 Lilita;
+}
+.arcEntry output small {
+  font-size: 24px;
+  margin-left: 6px;
+  padding-left: 6px;
+}
+.arcEntry button {
+  border-radius: 50%;
+  background: var(--soft);
+}
+.arcade .pad button {
+  font: 38px Lilita;
+  box-shadow:
+    0 4px 0 #17043280,
+    inset 0 2px 0 #ffffff35,
+    inset 0 -7px 10px #0002,
+    inset 0 12px 20px #ffffff15;
+  height: clamp(44px, 7.6dvh, 70px);
+}
+[data-theme='dark'] .arcade .pad button {
+  background: #6226bd;
+  color: #fff;
+}
+[data-theme='dark'] .arcade .pad button:active {
+  background: #7d46ec;
+}
+.arcade .next {
+  font: 29px Lilita;
+  box-shadow: inset 0 -4px 0 #0002;
+}
+@media (min-width: 800px) {
+  .play {
+    max-width: 770px;
+  }
+  .keyboard,
+  .classicDock {
+    width: 100%;
+    max-width: 560px;
+    align-self: center;
+  }
+  .arcStrip button {
+    min-width: 90px;
+  }
+}
+@media (max-width: 375px) {
+  .play {
+    padding-inline: 10px;
+  }
+  .paperRow {
+    font-size: 17px;
+  }
+  .paperLabels {
+    font-size: 14px;
+  }
+  .rule,
+  .arcade .rule,
+  .carnet .rule {
+    font-size: 13px;
+    margin-left: 12px;
+  }
+  .paperRow > .line {
+    gap: 5px;
+  }
+  .paperRow > .line > div {
+    width: 30px;
+    height: 30px;
+  }
+  .paperRow:not(.paperLabels) > span:nth-child(2) {
+    font-size: 21px;
+  }
+  .scores tfoot td {
+    font-size: 19px;
+  }
+  .arcStrip button {
+    min-width: 63px;
+  }
+}
+@media (max-height: 735px) {
+  .play {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: max(7px, env(safe-area-inset-bottom));
+  }
+  .playtop h1,
+  .carnet h1 {
+    font-size: 27px;
+  }
+  .carnet .playtop img {
+    width: 42px;
+  }
+  .headround,
+  .carnet .headround {
+    margin: 3px 0;
+  }
+  .headround h2,
+  .carnet h2 {
+    font-size: 22px;
+  }
+  .paperLabels {
+    min-height: 32px;
+  }
+  .classicDock {
+    padding-top: 6px;
+  }
+  .arcStrip {
+    padding-top: 18px;
+  }
+  .arcade .mascot {
+    margin: 0;
+  }
+  .arcade .mascot img {
+    height: 12dvh;
+  }
+  .mascot h2 {
+    font-size: 4.7dvh;
+  }
+  .arcEntry output {
+    font-size: 11dvh;
+  }
+  .keyboard {
+    margin-top: 5px;
+  }
+  .arcade .pad button {
+    font-size: 30px;
+  }
+}
+@media (max-height: 570px) {
+  .classicDock > .line:first-child,
+  .arcade .mascot,
+  .classicDock > .line:nth-child(2) > .icon,
+  .playtop .rule {
+    display: none;
+  }
+  .classicDock {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .classicDock > .line:nth-child(2) {
+    flex: 1;
+    margin: 0;
+  }
+  .classicDock .next {
+    font-size: 16px;
+    width: auto;
+    padding-inline: 10px;
+  }
+  .classicDock input {
+    font-size: 22px;
+    min-height: 48px;
+  }
+  .classicDock .icon,
+  .classicDock .next {
+    height: 48px;
+    width: auto;
+  }
+  .gridScroll,
+  .paperScroll {
+    min-height: 140px;
+  }
+  .arcStage {
+    min-height: 132px;
+  }
+  .scores thead div:first-child {
+    display: none;
+  }
+  .scores thead th {
+    height: 30px;
+    padding: 0;
+  }
+  .arcStrip button > span:nth-child(2) {
+    font-size: 22px;
+  }
+}
+.carnet .pad button {
+  height: clamp(44px, 6.85dvh, 62px);
+}
+.paperRow > .line > div {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+.paperRow .entry span:empty {
+  justify-content: start;
+  padding-left: 13px;
+}
+.paperRow:not([aria-current='true']) .entry {
+  color: var(--muted-color);
+}
+.paperRow .leading svg {
+  fill: currentColor;
+}
+.classique .playtop > .line:first-child {
+  gap: 4px;
+}
+.classique .headround {
+  margin-block: clamp(6px, 1.3dvh, 14px);
+}
+.classique .rule {
+  margin-top: -2px;
+  font-weight: 650;
+}
+.classique .gridScroll {
+  margin-inline: -9px;
+}
+.scores thead div:first-child {
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+.scores td:has([aria-current='true']) {
+  background: hsl(var(--primary) / 0.12);
+}
+.gridScroll {
+  scroll-padding-block: 75px 56px;
+}
+.paperScroll {
+  scroll-padding-top: 44px;
+}
+.classicDock input:focus {
+  outline: none;
+  border-color: var(--cta);
+}
+.arcade .mascot img {
+  filter: drop-shadow(0 0 23px #bf28ff) drop-shadow(8px 0 42px #8511ff);
+}
+.arcEntry output[data-empty='true'] small {
+  border-left: 3px solid var(--cta);
+  padding-block: 32px 5px;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (max-height: 735px) {
+  .paperLabels {
+    min-height: 32px;
+  }
+  .classique .headround {
+    margin-block: 2px;
+  }
+  .arcade {
+    padding-top: max(5px, env(safe-area-inset-top));
+  }
+  .arcEntry output[data-empty='true'] small {
+    padding-block: 14px 0;
+  }
+  .arcade .pad button {
+    height: clamp(44px, 7dvh, 55px);
+  }
+}
+@media (max-height: 620px) {
+  .paperRow {
+    min-height: 44px;
+  }
+  .paperLabels {
+    min-height: 30px;
+  }
+  .classique .gridScroll {
+    scroll-padding-block: 45px;
+  }
+  .classicDock > .line:nth-child(2) {
+    margin-block: 5px;
+  }
+  .classicDock > .line:first-child {
+    display: none;
+  }
+  .classicDock input {
+    min-height: 45px;
+  }
+}

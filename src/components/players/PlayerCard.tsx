@@ -16,7 +16,7 @@ interface PlayerCardProps {
 
 export const PlayerCard = memo(function PlayerCard({ player, stats }: PlayerCardProps) {
   return (
-    <Link to="/players/$playerId" params={{ playerId: player.id }}>
+    <Link to="/players/$playerId/stats" params={{ playerId: player.id }}>
       <Card className="cursor-pointer hover:bg-accent/50 transition-colors touch-manipulation">
         <CardHeader className="pb-3">
           <div className="flex items-center gap-3">

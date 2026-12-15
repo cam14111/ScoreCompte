@@ -1,126 +1,72 @@
-import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { gamesRepository } from '@/data/repositories/gamesRepository'
+import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { readBoards } from '@/data/board'
 import { GameCard } from '@/components/game/GameCard'
-import { Button } from '@/components/ui/Button'
-import type { Game, Player } from '@/data/db'
-
-interface GameWithData {
-  game: Game
-  players: Player[]
-  turnCount: number
-  winner?: Player
-}
-
+import { Evening } from '@/components/game/Evening'
+import { buttonVariants } from '@/components/ui/Button'
+import { Mascot } from '@/components/game/Mascot'
 export function GamesListPage() {
-  const games = useLiveQuery(() => gamesRepository.getAll(), [])
-  const [gamesWithData, setGamesWithData] = useState<GameWithData[]>([])
-  const [filter, setFilter] = useState<'all' | 'in_progress' | 'finished'>('all')
-
-  const handleDeleteGame = async (gameId: string) => {
-    await gamesRepository.softDelete(gameId)
-  }
-
-  useEffect(() => {
-    if (!games) return
-
-    const loadGameData = async () => {
-      const withData = await Promise.all(
-        games.map(async (game) => {
-          const gamePlayers = await gamesRepository.getGamePlayers(game.id)
-          const turns = await gamesRepository.getTurns(game.id)
-
-          // Récupérer le joueur vainqueur si la partie est terminée
-          let winner: Player | undefined
-          if (game.status === 'FINISHED' && game.winnerPlayerId) {
-            const winnerData = gamePlayers.find(gp => gp.playerId === game.winnerPlayerId)
-            winner = winnerData?.player
-          }
-
-          return {
-            game,
-            players: gamePlayers.map(gp => gp.player),
-            turnCount: turns.length,
-            winner
-          }
-        })
-      )
-      setGamesWithData(withData)
-    }
-
-    loadGameData()
-  }, [games])
-
-  if (!games) {
-    return (
-      <div className="container mx-auto p-4">
-        <p>Chargement...</p>
-      </div>
-    )
-  }
-
-  const filteredGames = gamesWithData.filter(({ game }) => {
-    if (filter === 'in_progress') return game.status === 'IN_PROGRESS'
-    if (filter === 'finished') return game.status === 'FINISHED'
-    return true
-  })
-
-  const inProgressCount = gamesWithData.filter(({ game }) => game.status === 'IN_PROGRESS').length
-  const finishedCount = gamesWithData.filter(({ game }) => game.status === 'FINISHED').length
-
+  const boards = useLiveQuery(() => readBoards(), []) ?? []
+  const [filter, set] = useState(0)
+  const evenings = [...new Set(boards.map((b) => b.game.eveningId).filter((id): id is string => !!id))]
+  const shown = boards.filter(
+    (b) => !filter || b.game.status === (filter === 1 ? 'IN_PROGRESS' : 'FINISHED'),
+  )
   return (
-    <div className="container mx-auto p-4 space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Parties</h1>
-        <p className="text-sm text-muted-foreground">
-          {inProgressCount} en cours · {finishedCount} terminée{finishedCount > 1 ? 's' : ''}
-        </p>
+    <div className="page space-y-5">
+      <div className="line justify-between">
+        <h1>Parties</h1>
+        <Link className={buttonVariants()} to="/games/new">
+          <Plus />
+          Nouvelle
+        </Link>
       </div>
-
-      {/* Filters */}
-      <div className="flex gap-2 overflow-x-auto pb-2">
-        <Button
-          variant={filter === 'all' ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setFilter('all')}
-        >
-          Toutes ({gamesWithData.length})
-        </Button>
-        <Button
-          variant={filter === 'in_progress' ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setFilter('in_progress')}
-        >
-          En cours ({inProgressCount})
-        </Button>
-        <Button
-          variant={filter === 'finished' ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setFilter('finished')}
-        >
-          Terminées ({finishedCount})
-        </Button>
+      <div className="seg">
+        {['Toutes', 'En cours', 'Terminées', 'Soirées'].map((f, i) => (
+          <button key={i} aria-pressed={i === filter} onClick={() => set(i)}>
+            {f}
+          </button>
+        ))}
       </div>
-
-      {/* Games list */}
-      {filteredGames.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-muted-foreground">
-            {filter === 'all' ? 'Aucune partie' : `Aucune partie ${filter === 'in_progress' ? 'en cours' : 'terminée'}`}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredGames.map(({ game, players, turnCount, winner }) => (
-            <GameCard
-              key={game.id}
-              game={game}
-              players={players}
-              turnCount={turnCount}
-              winner={winner}
-              onDelete={handleDeleteGame}
-            />
+      {filter === 3 ? (
+        <>
+          <Link
+            className={buttonVariants({ variant: 'secondary' })}
+            to="/games/new"
+            search={{ evening: 'new' }}
+          >
+            Nouvelle soirée
+          </Link>
+          {evenings.map((id) => (
+            <details key={id} className="fold">
+              <summary>
+                Soirée du{' '}
+                {new Date(boards.find((b) => b.game.eveningId === id)!.game.startedAt).toLocaleString(
+                  'fr-FR',
+                  { dateStyle: 'medium', timeStyle: 'short' },
+                )}
+              </summary>
+              <Evening id={id} boards={boards} />
+              {boards
+                .filter((b) => b.game.eveningId === id)
+                .map((b) => (
+                  <GameCard key={b.game.id} b={b} />
+                ))}
+            </details>
           ))}
+        </>
+      ) : (
+        <div className="catalog">
+          {shown.length ? (
+            shown.map((b) => <GameCard key={b.game.id} b={b} manage />)
+          ) : (
+            <div className="line">
+              <Mascot />
+              Aucune partie ici pour le moment.
+            </div>
+          )}
         </div>
       )}
     </div>

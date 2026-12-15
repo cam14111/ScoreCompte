@@ -1,656 +1,543 @@
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
-import { gamesRepository } from '@/data/repositories/gamesRepository'
-import { PlayerAvatar } from '@/components/players/PlayerAvatar'
+import { useState, useRef, useEffect } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Ellipsis,
+  Delete,
+  History,
+  Undo2,
+  Plus,
+  Minus,
+  Trophy,
+  Tally5,
+  Circle,
+  Trash2,
+  Check,
+} from 'lucide-react'
+import { gamesRepository as games, type Edit } from '@/data/repositories/gamesRepository'
+import { type Board, roundsLabel, rules, summary } from '@/data/board'
+import { haptic, useStyle } from '@/state/style'
+import { Appearance } from '@/app/layout/Drawer'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { cn } from '@/lib/cn'
-import { Trophy, Trash2, ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
-import { useConfirm } from '@/hooks/useDialog'
-import type { Player, Turn } from '@/data/db'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/Dialog'
+import { Pawn } from '@/components/players/Pawn'
+import { ScoreTable, rowsOf, nextCell, Total, blank, type Position } from './ScoreTable'
+import pion from '@/assets/pion.png'
+import de from '@/assets/de.png'
 
-interface ScoreGridProps {
-  gameId: string
-  onTurnComplete?: () => void
-  onEditingChange?: (isEditing: boolean) => void
-  onBack?: () => void
-  onFinish?: () => void
-}
+type Sheet = 'options' | 'history' | 'finish' | 'delete' | 'limit' | 'discard'
+export function ScoreGrid({ board: b }: { board: Board }) {
+  const { game, players } = b
+  const style = useStyle()
+  const classic = style === 'classique',
+    paper = style === 'carnet'
+  const navigate = useNavigate()
+  const [sheet, open] = useState<Sheet>()
+  const [selection, select] = useState<Position>(() => nextCell(b))
+  const [removeId, setRemoveId] = useState('')
+  const [raw, setRaw] = useState<string>()
+  const [error, warn] = useState('')
+  const [undo, setUndo] = useState<Edit>()
+  const [busy, lock] = useState(false)
+  const writing = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const rounds = rowsOf(b)
+  const at = rounds.some((r) => r.id === selection.row) ? selection : nextCell(b)
+  const row = rounds.find((r) => r.id === at.row) ?? blank
+  const index = rounds.indexOf(row) + 1
+  const who = players.findIndex((p) => p.id === at.player)
+  const player = players[who]
+  const previous = row.scores.get(at.player)
+  const value = raw ?? previous?.toString() ?? ''
+  const valid = /^-?\d{1,7}$/.test(value)
+  const last = previous === undefined && row.scores.size === players.length - 1
+  const totals = game.showIntermediate !== false
+  const label = game.showTurns === false ? 'Saisie' : 'Manche ' + index
 
-interface PlayerColumn {
-  playerId: string
-  player: Player
-  sortOrder: number
-}
-
-interface TurnRow {
-  turn: Turn
-  scores: Record<string, number>
-}
-
-const cellKey = (turnId: string, playerId: string) => `${turnId}:${playerId}`
-
-export function ScoreGrid({ gameId, onTurnComplete, onEditingChange, onBack, onFinish }: ScoreGridProps) {
-  const [players, setPlayers] = useState<PlayerColumn[]>([])
-  const [turns, setTurns] = useState<TurnRow[]>([])
-  const [totals, setTotals] = useState<Record<string, number>>({})
-  const [editingCell, setEditingCell] = useState<{ turnId: string; playerId: string } | null>(null)
-  const [inputValue, setInputValue] = useState('')
-  const [scoringMode, setScoringMode] = useState<'NORMAL' | 'INVERTED'>('NORMAL')
-  const { isOpen, options, confirm, handleConfirm, handleCancel } = useConfirm()
-
-  // L'input de saisie vit dans la barre du bas : il reste monté d'une cellule
-  // à l'autre, ce qui évite au clavier mobile de se fermer entre deux scores.
-  const inputRef = useRef<HTMLInputElement>(null)
-  // Vrai le temps de passer d'une cellule à une autre : le blur déclenché par
-  // le changement de focus ne doit pas fermer la saisie.
-  const isSwitchingRef = useRef(false)
-  // Cellules du tableau, pour faire défiler la cellule active dans la vue.
-  const cellRefs = useRef<Map<string, HTMLTableCellElement>>(new Map())
-  // Deux chargements concurrents ne doivent pas créer deux premiers tours vides.
-  const firstTurnCreationRef = useRef<Promise<unknown> | null>(null)
-
-  // Notifier le parent quand l'édition commence/termine
-  useEffect(() => {
-    onEditingChange?.(editingCell !== null)
-  }, [editingCell, onEditingChange])
-
-  const loadGameData = useCallback(async () => {
-    const game = await gamesRepository.getById(gameId)
-    if (!game) return
-
-    setScoringMode(game.scoringMode)
-
-    const gamePlayers = await gamesRepository.getGamePlayers(gameId)
-    setPlayers(gamePlayers)
-
-    let gameTurns = await gamesRepository.getTurns(gameId)
-
-    // Créer automatiquement le premier tour si aucun tour n'existe
-    if (gameTurns.length === 0) {
-      if (!firstTurnCreationRef.current) {
-        firstTurnCreationRef.current = gamesRepository.createNextTurn(gameId)
-      }
-      await firstTurnCreationRef.current
-      gameTurns = await gamesRepository.getTurns(gameId)
+  function choose(p: Position) {
+    if (writing.current) return
+    select(p)
+    setRaw(undefined)
+    warn('')
+    open(undefined)
+    if (classic) {
+      input.current?.focus()
+      input.current?.select()
     }
-
-    const turnsWithScores = await Promise.all(
-      gameTurns.map(async (turn) => {
-        const scores = await gamesRepository.getTurnScores(turn.id)
-        const scoresMap: Record<string, number> = {}
-        scores.forEach(score => {
-          scoresMap[score.playerId] = score.points
-        })
-        return { turn, scores: scoresMap }
-      })
-    )
-    setTurns(turnsWithScores)
-
-    const totalsMap = await gamesRepository.calculateTotals(gameId)
-    setTotals(totalsMap)
-  }, [gameId])
-
-  useEffect(() => {
-    loadGameData()
-  }, [loadGameData])
-
-  // Amener la cellule en cours de saisie dans le champ de vision (le tableau
-  // défile horizontalement quand il y a beaucoup de joueurs).
-  useEffect(() => {
-    if (!editingCell) return
-    const el = cellRefs.current.get(cellKey(editingCell.turnId, editingCell.playerId))
-    el?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
-  }, [editingCell])
-
-  const focusInput = () => {
-    requestAnimationFrame(() => {
-      const el = inputRef.current
-      if (!el) return
-      el.focus()
-      el.select()
-    })
   }
-
-  /** Enregistre la valeur en cours de saisie (sans rien changer au focus). */
-  const persistCurrentValue = async () => {
-    if (!editingCell) return
-    const raw = inputValue.trim()
-    // Une saisie vide (ou un simple « - ») n'écrase pas la cellule
-    if (raw === '' || raw === '-') return
-    await gamesRepository.setTurnScore(editingCell.turnId, editingCell.playerId, parseInt(raw, 10) || 0)
-    await loadGameData()
+  useEffect(() => {
+    const target = viewport.current?.querySelector<HTMLElement>('[aria-current=true]')
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (classic && document.activeElement === input.current) input.current?.select()
+  }, [at.row, at.player, style, classic])
+  async function perform(task: () => Promise<void>) {
+    if (writing.current) return
+    writing.current = true
+    lock(true)
+    warn('')
+    try {
+      await task()
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'Impossible d’enregistrer le score.')
+      open(undefined)
+    } finally {
+      writing.current = false
+      lock(false)
+    }
   }
-
-  const startEditing = async (turnId: string, playerId: string, currentValue?: number) => {
-    if (editingCell?.turnId === turnId && editingCell?.playerId === playerId) {
-      focusInput()
+  function save() {
+    if (!valid) {
+      warn('Saisis un nombre, même si le score est zéro.')
       return
     }
-
-    if (editingCell) {
-      isSwitchingRef.current = true
-      await persistCurrentValue()
-    }
-
-    setEditingCell({ turnId, playerId })
-    setInputValue(currentValue !== undefined ? String(currentValue) : '')
-    focusInput()
-    requestAnimationFrame(() => {
-      isSwitchingRef.current = false
+    void perform(async () => {
+      const { after, edit } = await games.score(game.id, row.id, player.id, Number(value), previous)
+      setUndo(edit)
+      select(nextCell(after))
+      setRaw(undefined)
+      haptic()
+      if (!after.partial.length && after.limit) open('limit')
     })
   }
-
-  const stopEditing = () => {
-    setEditingCell(null)
-    setInputValue('')
-  }
-
-  /** Valide la saisie puis passe automatiquement au score suivant. */
-  const handleSaveAndAdvance = async () => {
-    if (!editingCell) return
-
-    const currentTurnId = editingCell.turnId
-    const currentPlayerId = editingCell.playerId
-    const currentPlayerIndex = players.findIndex(p => p.playerId === currentPlayerId)
-    const currentTurnIndex = turns.findIndex(t => t.turn.id === currentTurnId)
-
-    if (currentTurnIndex === -1 || currentPlayerIndex === -1) return
-
-    isSwitchingRef.current = true
-    await persistCurrentValue()
-
-    // Récupérer les scores actuels du tour après sauvegarde
-    const currentTurnScores = await gamesRepository.getTurnScores(currentTurnId)
-    const filledPlayerIds = new Set(currentTurnScores.map(s => s.playerId))
-    const allScoresEntered = filledPlayerIds.size === players.length
-
-    let nextTurnId: string | undefined
-    let nextPlayerId: string | undefined
-
-    // Chercher le prochain score non renseigné (après le joueur actuel)
-    for (let i = currentPlayerIndex + 1; i < players.length; i++) {
-      if (!filledPlayerIds.has(players[i].playerId)) {
-        nextTurnId = currentTurnId
-        nextPlayerId = players[i].playerId
-        break
-      }
-    }
-
-    // Si pas trouvé, chercher un score non renseigné avant le joueur actuel
-    if (!nextPlayerId) {
-      for (let i = 0; i < currentPlayerIndex; i++) {
-        if (!filledPlayerIds.has(players[i].playerId)) {
-          nextTurnId = currentTurnId
-          nextPlayerId = players[i].playerId
-          break
-        }
-      }
-    }
-
-    // Le tour est complet : on passe à la suite
-    if (!nextPlayerId && allScoresEntered) {
-      // Recharger d'abord pour avoir les données à jour
-      await loadGameData()
-
-      // Vérifier les conditions de fin AVANT de continuer
-      const endCheck = await gamesRepository.checkEndConditions(gameId)
-
-      // Si la partie devrait se terminer, notifier et ne pas créer de nouveau tour
-      if (endCheck.shouldEnd && onTurnComplete) {
-        await onTurnComplete()
-        // Ne pas créer de nouveau tour ni changer le focus
-        isSwitchingRef.current = false
-        stopEditing()
-        return
-      }
-
-      // Reprendre un tour suivant déjà existant mais incomplet
-      // (ex. après « Continuer et ignorer ») plutôt que d'en empiler un vide
-      const existingTurns = await gamesRepository.getTurns(gameId)
-      const currentIndex = existingTurns.findIndex(t => t.id === currentTurnId)
-
-      for (let i = currentIndex + 1; i < existingTurns.length && !nextPlayerId; i++) {
-        const turnScores = await gamesRepository.getTurnScores(existingTurns[i].id)
-        const filled = new Set(turnScores.map(s => s.playerId))
-        const missing = players.find(p => !filled.has(p.playerId))
-        if (missing) {
-          nextTurnId = existingTurns[i].id
-          nextPlayerId = missing.playerId
-        }
-      }
-
-      // Sinon, créer le tour suivant
-      if (!nextPlayerId) {
-        const newTurn = await gamesRepository.createNextTurn(gameId)
-        nextTurnId = newTurn.id
-        nextPlayerId = players[0].playerId
-      }
-
-      // Recharger à nouveau pour obtenir le nouveau tour
-      await loadGameData()
-    }
-
-    if (nextTurnId && nextPlayerId) {
-      setEditingCell({ turnId: nextTurnId, playerId: nextPlayerId })
-      setInputValue('')
-      focusInput()
-      requestAnimationFrame(() => {
-        isSwitchingRef.current = false
+  function revert() {
+    if (!undo) return
+    void perform(async () => {
+      const after = await games.undo(game.id, undo)
+      select({
+        row: after.rounds.some((r) => r.id === undo.roundId) ? undo.roundId : '',
+        player: undo.playerId,
       })
-    } else {
-      // Plus rien à saisir : on referme la saisie
-      isSwitchingRef.current = false
-      stopEditing()
+      setRaw(undefined)
+      setUndo(undefined)
+      open(undefined)
+    })
+  }
+  function type(key: string) {
+    if (writing.current) return
+    let v = raw ?? ''
+    if (key === 'erase') v = value.slice(0, -1)
+    else if (key === 'sign') v = value.startsWith('-') ? value.slice(1) : '-' + value
+    else v = v.replace(/^(-?)0$/, '$1') + key
+    if (/^-?\d{0,7}$/.test(v)) {
+      setRaw(v)
+      warn('')
     }
   }
-
-  const handleBlur = async () => {
-    // Changement de cellule en cours : ne pas fermer la saisie
-    if (isSwitchingRef.current) return
-    await persistCurrentValue()
-    stopEditing()
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+  useEffect(() => {
+    function press(e: KeyboardEvent) {
+      if (
+        sheet ||
+        e.target instanceof HTMLAnchorElement ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.target instanceof HTMLInputElement
+      )
+        return
+      if (/^\d$/.test(e.key)) type(e.key)
+      else if (e.key === 'Backspace') type('erase')
+      else if (e.key === '-') type('sign')
+      else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) save()
+      else return
       e.preventDefault()
-      handleSaveAndAdvance()
-    } else if (e.key === 'Escape') {
-      stopEditing()
     }
-  }
-
-  const handleToggleSign = () => {
-    setInputValue(prev => {
-      if (prev === '' || prev === '0') return '-'
-      if (prev.startsWith('-')) return prev.slice(1)
-      return '-' + prev
-    })
-    inputRef.current?.focus()
-  }
-
-  const handleDeleteTurn = async (turnId: string) => {
-    const confirmed = await confirm({
-      title: 'Supprimer le tour',
-      message: 'Êtes-vous sûr de vouloir supprimer ce tour ?',
-      destructive: true,
-      confirmText: 'Supprimer',
-      cancelText: 'Annuler'
-    })
-
-    if (confirmed) {
-      await gamesRepository.deleteTurn(turnId)
-      loadGameData()
-    }
-  }
-
-  const getWinnerIds = (): string[] => {
-    const entries = Object.entries(totals)
-    if (entries.length === 0) return []
-
-    if (scoringMode === 'INVERTED') {
-      const minScore = Math.min(...entries.map(([, score]) => score))
-      return entries.filter(([, score]) => score === minScore).map(([id]) => id)
-    } else {
-      const maxScore = Math.max(...entries.map(([, score]) => score))
-      return entries.filter(([, score]) => score === maxScore).map(([id]) => id)
-    }
-  }
-
-  const winnerIds = getWinnerIds()
-
-  // === Contexte de la saisie en cours (affiché dans la barre du bas) ===
-  const editingContext = useMemo(() => {
-    if (!editingCell) return null
-
-    const turnIndex = turns.findIndex(t => t.turn.id === editingCell.turnId)
-    const playerColumn = players.find(p => p.playerId === editingCell.playerId)
-    if (turnIndex === -1 || !playerColumn) return null
-
-    const turnScores = turns[turnIndex].scores
-    const filledCount = players.filter(p => turnScores[p.playerId] !== undefined).length
-    const remainingOthers = players.filter(
-      p => p.playerId !== editingCell.playerId && turnScores[p.playerId] === undefined
-    ).length
-
-    return {
-      turnNumber: turnIndex + 1,
-      player: playerColumn.player,
-      filledCount,
-      isLastOfTurn: remainingOthers === 0,
-    }
-  }, [editingCell, turns, players])
-
-  const hasAnyScore = turns.some(({ scores }) => Object.keys(scores).length > 0)
-
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  })
+  if (!player)
+    return (
+      <div className="page">
+        <p>Cette table est incomplète.</p>
+        <Link to="/games">Retour</Link>
+      </div>
+    )
+  const finish = () => perform(() => games.finish(b, sheet === 'discard'))
+  const move = (step: number) =>
+    choose({ row: row.id, player: players[(who + step + players.length) % players.length].id })
+  const history = (
+    <button
+      className="icon"
+      aria-label="Historique des manches"
+      onClick={() => {
+        setRemoveId('')
+        open('history')
+      }}
+    >
+      <History />
+    </button>
+  )
+  const undoBtn = (
+    <button className="icon" aria-label="Annuler la dernière saisie" disabled={!undo} onClick={revert}>
+      <Undo2 />
+    </button>
+  )
+  const next = (
+    <button className="next" disabled={busy} onClick={save}>
+      {previous !== undefined ? 'Valider' : last ? 'Valider la manche' : 'Suivant'}
+      {last || previous !== undefined ? <Check /> : <ArrowRight />}
+    </button>
+  )
+  const name = game.gameName
+  const pending = b.partial[0]
+  const missing = pending
+    ? players
+        .filter((p) => !pending.scores.has(p.id))
+        .map((p) => p.name)
+        .join(', ')
+    : ''
   return (
-    <>
-      <ConfirmDialog
-        open={isOpen}
-        onOpenChange={handleCancel}
-        title={options?.title}
-        message={options?.message || ''}
-        confirmText={options?.confirmText}
-        cancelText={options?.cancelText}
-        destructive={options?.destructive}
-        onConfirm={handleConfirm}
-        onCancel={handleCancel}
-      />
-      <div className="h-full flex flex-col">
-        {/* Single scroll container for the entire table */}
-        <div className="flex-1 overflow-auto min-h-0">
-          {/* border-separate (et non border-collapse) : c'est la seule façon
-              d'obtenir un en-tête, un pied et une colonne collants qui restent
-              alignés et gardent leurs bordures pendant le défilement. */}
-          <table
-            className="w-full border-separate border-spacing-0"
-            style={{ minWidth: `${48 + players.length * 80 + 48}px` }}
-          >
-            <colgroup>
-              <col style={{ width: '48px', minWidth: '48px' }} />
-              {players.map(({ playerId }) => (
-                <col key={playerId} style={{ width: '80px', minWidth: '80px' }} />
-              ))}
-              <col style={{ width: '48px', minWidth: '48px' }} />
-            </colgroup>
-            {/* Sticky Header */}
-            <thead className="sticky top-0 z-20">
-              <tr>
-                <th
-                  className="sticky left-0 z-30 border-l border-t border-b border-r p-2 text-center font-medium"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                >
-                  #
-                </th>
-                {players.map(({ playerId, player }) => {
-                  const isActiveColumn = editingCell?.playerId === playerId
-                  return (
-                    <th
-                      key={playerId}
-                      className="border-t border-b border-r p-0"
-                      // Fond opaque obligatoire : l'en-tête est collant, les lignes
-                      // défilent dessous. La surbrillance est portée par le contenu.
-                      style={{ backgroundColor: 'hsl(var(--card))' }}
-                      aria-current={isActiveColumn ? 'true' : undefined}
-                    >
-                      <div
-                        className={cn(
-                          'h-full p-2 flex flex-col items-center gap-1 transition-colors',
-                          isActiveColumn && 'bg-primary/20'
-                        )}
-                      >
-                        <PlayerAvatar
-                          type={player.avatarType}
-                          value={player.avatarValue}
-                          color={player.color}
-                          name={player.name}
-                          size="sm"
-                        />
-                        <span
-                          className={cn(
-                            'text-xs font-medium truncate max-w-[70px]',
-                            isActiveColumn && 'text-primary font-semibold'
-                          )}
-                        >
-                          {player.name}
-                        </span>
-                      </div>
-                    </th>
-                  )
-                })}
-                <th
-                  className="border-t border-b border-r p-2"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                ></th>
-              </tr>
-            </thead>
-            {/* Score Rows */}
-            <tbody>
-              {turns.map(({ turn, scores }, index) => {
-                const isActiveRow = editingCell?.turnId === turn.id
-                return (
-                  <tr key={turn.id}>
-                    <td
-                      className="sticky left-0 z-10 border-l border-b border-r p-0 text-center font-medium"
-                      style={{ backgroundColor: 'hsl(var(--card))' }}
-                    >
-                      {/* Fond opaque + calque de surbrillance : la colonne collante
-                          ne doit pas laisser transparaître les cellules qui défilent */}
-                      <div
-                        className={cn(
-                          'min-h-[44px] flex items-center justify-center transition-colors',
-                          isActiveRow ? 'bg-primary/20 text-primary font-bold' : 'text-muted-foreground'
-                        )}
-                      >
-                        {index + 1}
-                      </div>
-                    </td>
-                    {players.map(({ playerId, player }) => {
-                      const isEditing = isActiveRow && editingCell?.playerId === playerId
-                      const isActiveColumn = editingCell?.playerId === playerId
-                      const value = scores[playerId]
-                      const isEmpty = value === undefined
-
-                      return (
-                        <td
-                          key={playerId}
-                          ref={(el) => {
-                            if (el) cellRefs.current.set(cellKey(turn.id, playerId), el)
-                            else cellRefs.current.delete(cellKey(turn.id, playerId))
-                          }}
-                          className={cn(
-                            // Les marges de défilement compensent l'en-tête et le
-                            // pied de tableau collants lors du scrollIntoView
-                            'border-b border-r p-0 text-center cursor-pointer transition-colors touch-manipulation no-tap-highlight scroll-mt-[84px] scroll-mb-[60px]',
-                            isEditing && 'bg-primary text-primary-foreground',
-                            !isEditing && isActiveRow && 'bg-primary/10',
-                            !isEditing && !isActiveRow && isActiveColumn && 'bg-primary/5'
-                          )}
-                          style={{
-                            backgroundColor:
-                              isEditing || isActiveRow || isActiveColumn ? undefined : 'hsl(var(--card))'
-                          }}
-                          // Empêche le clavier de se fermer quand on passe
-                          // d'une cellule à l'autre pendant la saisie
-                          onMouseDown={(e) => {
-                            if (editingCell) e.preventDefault()
-                          }}
-                          onClick={() => startEditing(turn.id, playerId, value)}
-                          aria-label={`Score de ${player.name}, tour ${index + 1}${isEmpty ? ' (non saisi)' : `: ${value}`}`}
-                        >
-                          <div className="px-2 py-2 min-h-[44px] flex items-center justify-center">
-                            {isEditing ? (
-                              <span className="text-lg font-bold tabular-nums">
-                                {inputValue === '' || inputValue === '-' ? (
-                                  <span className="opacity-70">{inputValue || '_'}</span>
-                                ) : (
-                                  inputValue
-                                )}
-                              </span>
-                            ) : isEmpty ? (
-                              <span className="text-muted-foreground/50">–</span>
-                            ) : (
-                              <span className="tabular-nums">{value}</span>
-                            )}
-                          </div>
-                        </td>
-                      )
-                    })}
-                    <td className="border-b border-r p-1" style={{ backgroundColor: 'hsl(var(--muted))' }}>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onMouseDown={(e) => {
-                          if (editingCell) e.preventDefault()
-                        }}
-                        onClick={() => handleDeleteTurn(turn.id)}
-                        aria-label={`Supprimer le tour ${index + 1}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            {/* Sticky Footer */}
-            <tfoot className="sticky bottom-0 z-20">
-              <tr className="font-bold">
-                <td
-                  className="sticky left-0 z-30 border-l border-t border-b border-r p-0 text-center"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                >
-                  <div className="h-11 flex items-center justify-center">
-                    <Trophy className="h-4 w-4" />
-                  </div>
-                </td>
-                {players.map(({ playerId }) => {
-                  const isWinner = winnerIds.includes(playerId)
-                  return (
-                    <td
-                      key={playerId}
-                      className="border-t border-b border-r p-0 text-center text-lg"
-                      style={{ backgroundColor: 'hsl(var(--card))' }}
-                    >
-                      {/* Hauteur fixe et fond porté par le contenu : dans un pied
-                          de tableau collant, des cellules de hauteurs différentes
-                          se désalignent au défilement */}
-                      <div
-                        className={cn(
-                          'h-11 flex items-center justify-center gap-1 px-1',
-                          isWinner && 'bg-yellow-500/20'
-                        )}
-                      >
-                        {isWinner && <Trophy className="h-4 w-4 shrink-0 text-yellow-500" />}
-                        <span className="tabular-nums">{totals[playerId] || 0}</span>
-                      </div>
-                    </td>
-                  )
-                })}
-                <td
-                  className="border-t border-b border-r"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                ></td>
-              </tr>
-            </tfoot>
-          </table>
+    <div className={'play ' + style}>
+      <div className="playtop">
+        <div className="line">
+          <Link to="/games" className="icon" aria-label="Retour aux parties">
+            {classic ? <ChevronLeft /> : <ArrowLeft />}
+          </Link>
+          {classic && <Tally5 className="text-primary" size={31} />}
+          <h1 className="truncate" title={name}>
+            {name}
+          </h1>
+          {paper && (
+            <>
+              <img src={de} alt="" width="68" />
+              <Tally5 className="coral" size={35} />
+            </>
+          )}
+          <div className="grow" />
+          {!paper && !classic && history}
+          <button className="icon" aria-label="Options de partie" onClick={() => open('options')}>
+            <Ellipsis size={29} />
+          </button>
         </div>
-
-        {/* Barre de saisie — remplace les actions pendant l'édition */}
-        {editingContext ? (
-          <div className="border-t bg-card px-3 py-3 safe-bottom">
-            {/* Qui / quel tour : le contexte manquant quand le clavier masque le tableau */}
-            <div className="flex items-center gap-2 mb-2">
-              <PlayerAvatar
-                type={editingContext.player.avatarType}
-                value={editingContext.player.avatarValue}
-                color={editingContext.player.color}
-                name={editingContext.player.name}
-                size="sm"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-tight truncate">
-                  {editingContext.player.name}
-                </p>
-                <p className="text-xs text-muted-foreground leading-tight">
-                  Tour {editingContext.turnNumber} · {editingContext.filledCount}/{players.length} saisis
-                </p>
-              </div>
+        <p className="rule">
+          {classic || paper ? rules(game) : label + ' · ' + rules(game).split(' · ')[0]}
+        </p>
+        {(paper || classic) && (
+          <div className="line justify-between headround">
+            <h2>{label}</h2>
+            {paper ? (
               <button
-                type="button"
-                className="h-9 w-9 shrink-0 rounded-md flex items-center justify-center text-muted-foreground hover:bg-accent active:bg-accent touch-manipulation no-tap-highlight"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleBlur}
-                aria-label="Fermer la saisie"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="h-12 w-14 shrink-0 rounded-md border border-input bg-background text-base font-semibold hover:bg-accent active:bg-accent touch-manipulation no-tap-highlight"
-                onMouseDown={(e) => {
-                  e.preventDefault() // Empêche le blur de l'input
-                  handleToggleSign()
+                className="coral underline font-extrabold"
+                onClick={() => {
+                  setRemoveId('')
+                  open('history')
                 }}
-                tabIndex={-1}
-                aria-label="Inverser le signe du score"
               >
-                +/–
+                Historique
               </button>
-              <input
-                ref={inputRef}
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="next"
-                pattern="-?[0-9]*"
-                placeholder="0"
-                className="flex-1 min-w-0 h-12 rounded-md border-2 border-primary bg-background px-3 text-center text-2xl font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
-                value={inputValue}
-                onChange={(e) => {
-                  // Accepte les chiffres et le signe moins au début
-                  const val = e.target.value
-                  if (val === '' || val === '-' || /^-?\d*$/.test(val)) {
-                    setInputValue(val)
-                  }
-                }}
-                onBlur={handleBlur}
-                onKeyDown={handleKeyDown}
-                onFocus={(e) => e.target.select()}
-                autoFocus
-                aria-label={`Score de ${editingContext.player.name} au tour ${editingContext.turnNumber}`}
-              />
-              <Button
-                className="h-12 shrink-0 px-4"
-                onMouseDown={(e) => e.preventDefault()} // Empêche le blur de l'input
-                onClick={handleSaveAndAdvance}
-              >
-                {editingContext.isLastOfTurn ? (
-                  <>
-                    <Check className="h-5 w-5" />
-                    Valider
-                  </>
-                ) : (
-                  <>
-                    Suivant
-                    <ArrowRight className="h-5 w-5" />
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="border-t p-4 bg-card safe-bottom">
-            {!hasAnyScore && (
-              <p className="mb-3 text-center text-sm text-muted-foreground">
-                Touchez une case du tableau pour saisir un score
-              </p>
+            ) : (
+              undoBtn
             )}
-            <div className="flex gap-3">
-              <Button
-                onClick={onBack}
-                variant="outline"
-                className="flex-1"
-                size="lg"
-              >
-                <ArrowLeft className="h-5 w-5 mr-2" />
-                Retour
-              </Button>
-              <Button
-                onClick={onFinish}
-                className="flex-1"
-                size="lg"
-              >
-                <Trophy className="h-5 w-5 mr-2" />
-                Terminer
-              </Button>
-            </div>
           </div>
         )}
       </div>
-    </>
+      {classic ? (
+        <div ref={viewport} className="gridScroll">
+          <ScoreTable b={b} at={at} choose={choose} />
+        </div>
+      ) : paper ? (
+        <div ref={viewport} className="paperScroll">
+          <div className={'paperRow paperLabels ' + (!totals ? 'hideSum' : '')}>
+            <span>Joueurs</span>
+            {totals && <span>Total</span>}
+            <span>{label}</span>
+          </div>
+          {players.map((p) => (
+            <button
+              key={p.id}
+              aria-current={p.id === player.id ? 'true' : undefined}
+              className={'paperRow ' + (!totals ? 'hideSum' : '')}
+              onClick={() => choose({ player: p.id, row: row.id })}
+            >
+              <span className="line">
+                <Pawn player={p} table={players} />
+                <span className="truncate">{p.name}</span>
+              </span>
+              {totals && <Total b={b} id={p.id} />}
+              <span className="entry">
+                {p.id === player.id ? (
+                  <span aria-live="polite">{value}</span>
+                ) : (
+                  (row.scores.get(p.id) ?? '–')
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="arcStage">
+          <div className="arcStrip" ref={viewport}>
+            {players.map((p) => (
+              <button
+                key={p.id}
+                aria-current={p.id === player.id ? 'true' : undefined}
+                onClick={() => choose({ row: row.id, player: p.id })}
+              >
+                <span className="truncate">
+                  <span style={{ color: p.color }}>
+                    <Circle size={14} fill="currentColor" />
+                  </span>
+                  {p.name}
+                </span>
+                {totals && <Total b={b} id={p.id} />}
+              </button>
+            ))}
+          </div>
+          <div className="mascot">
+            <img src={pion} alt="" />
+            <h2>
+              Score
+              <br />
+              de {player.name}
+            </h2>
+          </div>
+          <div className="arcEntry">
+            <button className="icon" aria-label="Joueur précédent" onClick={() => move(-1)}>
+              <ChevronLeft />
+            </button>
+            <output
+              data-empty={value === ''}
+              style={{ fontSize: value.length > 4 ? 'clamp(28px,10vw,50px)' : undefined }}
+            >
+              {value || '0'}
+              <small> pts</small>
+            </output>
+            <button className="icon" aria-label="Joueur suivant" onClick={() => move(1)}>
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+      {classic ? (
+        <div className="classicDock">
+          <div className="line">
+            <Pawn player={player} table={players} />
+            <div className="min-w-0">
+              <h3 className="truncate">À toi, {player.name}</h3>
+              <div className="muted">
+                {label} · {row.scores.size}/{players.length} scores saisis
+              </div>
+            </div>
+          </div>
+          <div className="line my-3">
+            <button
+              className="icon"
+              aria-label="Retirer un point"
+              onClick={() => setRaw(String(Math.max(-9999999, (Number(value) || 0) - 1)))}
+            >
+              <Minus />
+            </button>
+            <input
+              ref={input}
+              inputMode="numeric"
+              placeholder="0"
+              aria-label={'Score de ' + player.name}
+              value={value}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => {
+                if (/^-?\d{0,7}$/.test(e.target.value)) {
+                  setRaw(e.target.value)
+                  warn('')
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  save()
+                }
+              }}
+            />
+            <button
+              className="icon"
+              aria-label="Ajouter un point"
+              onClick={() => setRaw(String(Math.min(9999999, (Number(value) || 0) + 1)))}
+            >
+              <Plus />
+            </button>
+          </div>
+          <div className="line">
+            <button className="icon" aria-label="Inverser le signe" onClick={() => type('sign')}>
+              <span>±</span>
+            </button>
+            {next}
+          </div>
+        </div>
+      ) : (
+        <div className="keyboard">
+          <div className="pad">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'sign', '0', 'erase'].map((k) => (
+              <button
+                key={k}
+                aria-label={k === 'erase' ? 'Effacer' : k === 'sign' ? 'Inverser le signe' : k}
+                onClick={() => type(k)}
+              >
+                {k === 'erase' ? <Delete /> : k === 'sign' ? <span>±</span> : k}
+              </button>
+            ))}
+          </div>
+          {next}
+        </div>
+      )}
+      <Dialog open={!!sheet} onOpenChange={() => open(undefined)}>
+        <DialogContent className="space-y-4">
+          {sheet === 'options' && (
+            <>
+              <DialogTitle>{game.title || name}</DialogTitle>
+              <p className="muted">
+                {rules(game)} · {roundsLabel(b.complete.length)} jouée{b.complete.length > 1 ? 's' : ''}
+              </p>
+              <Button className="w-full" onClick={() => open('finish')}>
+                <Trophy />
+                Terminer la partie
+              </Button>
+              <div className="actions">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setRemoveId('')
+                    open('history')
+                  }}
+                >
+                  <History />
+                  Historique
+                </Button>
+                <Button disabled={!undo} variant="secondary" onClick={revert}>
+                  <Undo2 />
+                  Annuler la saisie
+                </Button>
+              </div>
+              <Appearance />
+            </>
+          )}
+          {sheet === 'history' && (
+            <>
+              <DialogTitle>Historique des manches</DialogTitle>
+              <p className="muted">
+                Touche un score pour le corriger. Les totaux portent sur les manches complètes.
+              </p>
+              <div className="overflow-auto max-h-[45dvh]">
+                <ScoreTable b={b} at={at} choose={choose} />
+              </div>
+              {b.rounds.length > 0 && (
+                <>
+                  <label className="block">
+                    Manche à supprimer
+                    <select value={removeId} onChange={(e) => setRemoveId(e.target.value)}>
+                      <option value="" disabled>
+                        Choisir une manche
+                      </option>
+                      {b.rounds.map((r, i) => (
+                        <option key={r.id} value={r.id}>
+                          Manche {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button disabled={!removeId} variant="outline" onClick={() => open('delete')}>
+                    <Trash2 />
+                    Supprimer la manche
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          {sheet === 'delete' && (
+            <>
+              <DialogTitle>
+                Supprimer la manche {b.rounds.findIndex((r) => r.id === removeId) + 1} et ses scores ?
+              </DialogTitle>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() =>
+                  perform(async () => {
+                    const after = await games.deleteRound(game.id, removeId)
+                    select(nextCell(after))
+                    setRemoveId('')
+                    setUndo(undefined)
+                    setRaw(undefined)
+                    open(undefined)
+                  })
+                }
+              >
+                Confirmer la suppression
+              </Button>
+            </>
+          )}
+          {(sheet === 'finish' || sheet === 'limit' || sheet === 'discard') && (
+            <>
+              <DialogTitle>
+                {sheet === 'limit'
+                  ? b.limit
+                  : sheet === 'discard'
+                    ? 'Écarter les scores incomplets ?'
+                    : 'Terminer la partie ?'}
+              </DialogTitle>
+              {raw !== undefined && <p>Le score en cours de saisie n’est pas validé.</p>}
+              {pending && (
+                <p>
+                  Scores manquants pour {missing}.{' '}
+                  {sheet === 'discard' ? 'Toutes les manches incomplètes seront retirées.' : ''}
+                </p>
+              )}
+              {b.complete.length ? (
+                <>
+                  <p>
+                    {roundsLabel(b.complete.length)} validée{b.complete.length > 1 ? 's' : ''}.
+                  </p>
+                  {totals && <p>{summary(b)}</p>}
+                  <Button
+                    disabled={busy}
+                    className="w-full"
+                    onClick={() => (pending && sheet !== 'discard' ? open('discard') : finish())}
+                  >
+                    {pending && sheet !== 'discard'
+                      ? 'Ignorer les manches incomplètes'
+                      : 'Confirmer le résultat'}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Aucune manche complète. Tu peux reprendre plus tard ou abandonner sans modifier les
+                    statistiques.
+                  </p>
+                  <Link className="navlink" to="/games">
+                    Reprendre plus tard
+                  </Link>
+                  <Button
+                    variant="destructive"
+                    onClick={() => {
+                      if (confirm('Abandonner cette partie et retirer ses scores ?'))
+                        void perform(async () => {
+                          await games.softDelete(game.id)
+                          await navigate({ to: '/games', replace: true })
+                        })
+                    }}
+                  >
+                    Abandonner sans compter
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          <Button className="w-full" variant="outline" onClick={() => open(undefined)}>
+            {sheet === 'limit'
+              ? 'Continuer à jouer'
+              : sheet === 'options' || sheet === 'history'
+                ? 'Fermer'
+                : 'Retour au jeu'}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

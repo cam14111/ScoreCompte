@@ -13,10 +13,12 @@ import { isBackgroundCallback } from './services/backup/googleOAuth'
 import { googleDriveService } from './services/backup/GoogleDriveService'
 import { initVersionUpdateHandler } from './lib/versionUpdateHandler'
 import './index.css'
+import './theme.css'
+import './score.css'
 
 function initializeBackup() {
   let previous = googleAuthService.getAuthState()
-  googleAuthService.addAuthStateListener(state => {
+  googleAuthService.addAuthStateListener((state) => {
     if (state.isAuthenticated && !previous.isAuthenticated) {
       // La première connexion active la sauvegarde. Une reprise conserve le choix de l'utilisateur.
       if (!previous.hasGrantedConsent) backupRepository.updateConfig({ enabled: true })

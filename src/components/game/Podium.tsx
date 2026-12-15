@@ -24,10 +24,10 @@ export function Podium({ players }: PodiumProps) {
   const trophyColors = ['text-yellow-500', 'text-gray-400', 'text-amber-600']
 
   return (
-    <div className="flex items-end justify-center gap-4 py-8">
-      {podiumOrder.map((item, index) => {
+    <div className="flex items-end justify-center gap-3 py-3 podium">
+      {podiumOrder.map((item) => {
         if (!item) return null
-        const originalIndex = index === 0 ? 1 : index === 1 ? 0 : 2
+        const originalIndex = item.rank - 1
 
         return (
           <div key={item.player.id} className="flex flex-col items-center gap-2">
@@ -44,9 +44,7 @@ export function Podium({ players }: PodiumProps) {
             />
 
             {/* Name */}
-            <p className="font-semibold text-sm text-center max-w-[80px] truncate">
-              {item.player.name}
-            </p>
+            <p className="font-semibold text-sm text-center max-w-[80px] truncate">{item.player.name}</p>
 
             {/* Score */}
             <p className="text-2xl font-bold">{item.score}</p>
@@ -56,7 +54,11 @@ export function Podium({ players }: PodiumProps) {
               className={cn(
                 'w-20 rounded-t-lg flex items-center justify-center font-bold text-white',
                 heights[originalIndex],
-                originalIndex === 0 ? 'bg-yellow-500' : originalIndex === 1 ? 'bg-gray-400' : 'bg-amber-600'
+                originalIndex === 0
+                  ? 'bg-yellow-500'
+                  : originalIndex === 1
+                    ? 'bg-gray-400'
+                    : 'bg-amber-600',
               )}
             >
               #{item.rank}

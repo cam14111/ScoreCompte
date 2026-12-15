@@ -37,9 +37,7 @@ async function resizeImageToDataUrl(file: File): Promise<string> {
   if (!context) return dataUrl
   context.drawImage(img, 0, 0, width, height)
   // PNG conserve la transparence ; JPEG (plus compact) pour le reste
-  return file.type === 'image/png'
-    ? canvas.toDataURL('image/png')
-    : canvas.toDataURL('image/jpeg', 0.85)
+  return file.type === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85)
 }
 
 interface AvatarPickerProps {
@@ -55,7 +53,7 @@ export function AvatarPicker({
   value,
   onTypeChange,
   onValueChange,
-  playerName
+  playerName,
 }: AvatarPickerProps) {
   const [selectedTab, setSelectedTab] = useState<'initial' | 'icon' | 'image'>(type)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -74,12 +72,20 @@ export function AvatarPicker({
     if (!file) return
 
     if (!file.type.startsWith('image/')) {
-      showAlert({ title: 'Fichier invalide', message: 'Veuillez sélectionner une image.', type: 'error' })
+      showAlert({
+        title: 'Fichier invalide',
+        message: 'Veuillez sélectionner une image.',
+        type: 'error',
+      })
       return
     }
 
     if (file.size > AVATAR_MAX_INPUT_SIZE) {
-      showAlert({ title: 'Image trop grande', message: 'L\'image dépasse 8 Mo. Choisissez une image plus légère.', type: 'error' })
+      showAlert({
+        title: 'Image trop grande',
+        message: "L'image dépasse 8 Mo. Choisissez une image plus légère.",
+        type: 'error',
+      })
       return
     }
 
@@ -111,7 +117,7 @@ export function AvatarPicker({
             'px-4 py-2 text-sm font-medium transition-colors touch-manipulation',
             selectedTab === 'initial'
               ? 'border-b-2 border-primary text-primary'
-              : 'text-muted-foreground hover:text-foreground'
+              : 'text-muted-foreground hover:text-foreground',
           )}
           onClick={() => handleTabChange('initial')}
         >
@@ -123,7 +129,7 @@ export function AvatarPicker({
             'px-4 py-2 text-sm font-medium transition-colors touch-manipulation',
             selectedTab === 'icon'
               ? 'border-b-2 border-primary text-primary'
-              : 'text-muted-foreground hover:text-foreground'
+              : 'text-muted-foreground hover:text-foreground',
           )}
           onClick={() => handleTabChange('icon')}
         >
@@ -135,7 +141,7 @@ export function AvatarPicker({
             'px-4 py-2 text-sm font-medium transition-colors touch-manipulation',
             selectedTab === 'image'
               ? 'border-b-2 border-primary text-primary'
-              : 'text-muted-foreground hover:text-foreground'
+              : 'text-muted-foreground hover:text-foreground',
           )}
           onClick={() => handleTabChange('image')}
         >
@@ -146,9 +152,6 @@ export function AvatarPicker({
       {/* Content */}
       {selectedTab === 'initial' && (
         <div className="p-4 text-center">
-          <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-primary text-2xl font-bold text-primary-foreground">
-            {playerName.charAt(0).toUpperCase() || '?'}
-          </div>
           <p className="mt-2 text-sm text-muted-foreground">
             L'initiale sera générée automatiquement à partir du nom
           </p>
@@ -171,7 +174,7 @@ export function AvatarPicker({
                   'h-12 w-12 rounded-lg border-2 flex items-center justify-center transition-all touch-manipulation',
                   value === iconName && type === 'icon'
                     ? 'border-primary bg-primary/10 scale-110'
-                    : 'border-border hover:border-primary/50'
+                    : 'border-border hover:border-primary/50',
                 )}
                 onClick={() => {
                   onTypeChange('icon')
@@ -221,11 +224,7 @@ export function AvatarPicker({
                 onChange={handleImageUpload}
                 className="hidden"
               />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-              >
+              <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
                 Choisir une image
               </Button>
             </div>

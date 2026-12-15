@@ -1,10 +1,19 @@
+import { DataTabs } from '@/components/ui/DataTabs'
+import { markDataDirty } from '@/data/repositories/backupIntegration'
 import { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Label } from '@/components/ui/Label'
 import { Switch } from '@/components/ui/Switch'
 import { Download, Upload, FileJson, FileSpreadsheet, AlertCircle, CheckCircle } from 'lucide-react'
-import { exportToJSON, downloadJSON, exportToCSV, downloadCSV, importFromJSON, ExportData } from '@/lib/exportImport'
+import {
+  exportToJSON,
+  downloadJSON,
+  exportToCSV,
+  downloadCSV,
+  importFromJSON,
+  ExportData,
+} from '@/lib/exportImport'
 import { useAlertDialog } from '@/contexts/AlertContext'
 
 export function ImportExportPage() {
@@ -16,7 +25,9 @@ export function ImportExportPage() {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
-  const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  )
 
   const handleExportJSON = async () => {
     setIsExporting(true)
@@ -25,15 +36,15 @@ export function ImportExportPage() {
         includeInProgress,
         includeFinished,
         includePlayers,
-        includeModels
+        includeModels,
       })
       downloadJSON(data)
     } catch (error) {
       console.error('Export error:', error)
       showAlert({
-        title: 'Erreur d\'export',
-        message: 'Une erreur est survenue lors de l\'export des données.',
-        type: 'error'
+        title: "Erreur d'export",
+        message: "Une erreur est survenue lors de l'export des données.",
+        type: 'error',
       })
     } finally {
       setIsExporting(false)
@@ -46,11 +57,11 @@ export function ImportExportPage() {
       const csv = await exportToCSV()
       downloadCSV(csv)
     } catch (error) {
-      console.error('Export CSV error:', error)
+      console.error('Ouvrir mes résultats dans Excel error:', error)
       showAlert({
-        title: 'Erreur d\'export CSV',
-        message: 'Une erreur est survenue lors de l\'export au format CSV.',
-        type: 'error'
+        title: "Erreur d'export CSV",
+        message: "Une erreur est survenue lors de l'export au format CSV.",
+        type: 'error',
       })
     } finally {
       setIsExporting(false)
@@ -68,22 +79,38 @@ export function ImportExportPage() {
       const text = await file.text()
       const data: ExportData = JSON.parse(text)
 
+      event.target.value = ''
+      const effect =
+        importMode === 'replace'
+          ? 'Toutes les données de cet appareil seront remplacées, y compris les éléments absents du fichier.'
+          : 'Seuls les éléments dont les identifiants sont nouveaux seront ajoutés.'
+      if (
+        !confirm(
+          effect +
+            '\n' +
+            (data.players?.length ?? 0) +
+            ' joueurs et ' +
+            (data.games?.length ?? 0) +
+            ' parties dans le fichier. Continuer ?',
+        )
+      )
+        return
       const result = await importFromJSON(data, importMode)
 
       setImportMessage({
         type: result.success ? 'success' : 'error',
-        text: result.message
+        text: result.message,
       })
 
       if (result.success) {
-        // Reset file input
+        markDataDirty()
         event.target.value = ''
       }
     } catch (error) {
       console.error('Import error:', error)
       setImportMessage({
         type: 'error',
-        text: `Erreur lors de l'import : ${error instanceof Error ? error.message : 'Fichier invalide'}`
+        text: `Erreur lors de l'import : ${error instanceof Error ? error.message : 'Fichier invalide'}`,
       })
     } finally {
       setIsImporting(false)
@@ -92,47 +119,58 @@ export function ImportExportPage() {
 
   return (
     <div className="container mx-auto p-4 max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Import / Export</h1>
-        <p className="text-sm text-muted-foreground">
-          Sauvegardez et restaurez vos données
-        </p>
-      </div>
-
-      {/* Export JSON */}
+      <DataTabs />
+      {/* Sauvegarder mes données */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileJson className="h-5 w-5" />
-            Export JSON
+            Sauvegarder mes données
           </CardTitle>
-          <CardDescription>
-            Exportez vos données au format JSON pour une sauvegarde complète
-          </CardDescription>
+          <CardDescription>Choisis les données à inclure dans ton fichier JSON.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between p-3 border rounded-lg">
               <Label>Parties en cours</Label>
-              <Switch checked={includeInProgress} onCheckedChange={setIncludeInProgress} />
+              <Switch
+                aria-label="Parties en cours"
+                checked={includeInProgress}
+                onCheckedChange={setIncludeInProgress}
+              />
             </div>
             <div className="flex items-center justify-between p-3 border rounded-lg">
               <Label>Parties terminées</Label>
-              <Switch checked={includeFinished} onCheckedChange={setIncludeFinished} />
+              <Switch
+                aria-label="Parties terminées"
+                checked={includeFinished}
+                onCheckedChange={setIncludeFinished}
+              />
             </div>
             <div className="flex items-center justify-between p-3 border rounded-lg">
               <Label>Joueurs</Label>
-              <Switch checked={includePlayers} onCheckedChange={setIncludePlayers} />
+              <Switch
+                aria-label="Joueurs"
+                checked={includePlayers}
+                onCheckedChange={setIncludePlayers}
+              />
             </div>
             <div className="flex items-center justify-between p-3 border rounded-lg">
               <Label>Modèles de jeux</Label>
-              <Switch checked={includeModels} onCheckedChange={setIncludeModels} />
+              <Switch
+                aria-label="Modèles de jeux"
+                checked={includeModels}
+                onCheckedChange={setIncludeModels}
+              />
             </div>
           </div>
 
           <Button
             onClick={handleExportJSON}
-            disabled={isExporting || (!includeInProgress && !includeFinished && !includePlayers && !includeModels)}
+            disabled={
+              isExporting ||
+              (!includeInProgress && !includeFinished && !includePlayers && !includeModels)
+            }
             className="w-full"
           >
             <Download className="h-4 w-4 mr-2" />
@@ -141,40 +179,33 @@ export function ImportExportPage() {
         </CardContent>
       </Card>
 
-      {/* Export CSV */}
+      {/* Ouvrir mes résultats dans Excel */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5" />
-            Export CSV
+            Ouvrir mes résultats dans Excel
           </CardTitle>
           <CardDescription>
-            Exportez les résultats des parties terminées au format CSV (Excel)
+            Exporte les résultats des parties terminées avec au moins une manche complète.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button
-            onClick={handleExportCSV}
-            disabled={isExporting}
-            className="w-full"
-            variant="outline"
-          >
+          <Button onClick={handleExportCSV} disabled={isExporting} className="w-full" variant="outline">
             <Download className="h-4 w-4 mr-2" />
             {isExporting ? 'Export en cours...' : 'Exporter en CSV'}
           </Button>
         </CardContent>
       </Card>
 
-      {/* Import JSON */}
+      {/* Restaurer un fichier */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Upload className="h-5 w-5" />
-            Import JSON
+            Restaurer un fichier
           </CardTitle>
-          <CardDescription>
-            Restaurez vos données à partir d'un fichier JSON
-          </CardDescription>
+          <CardDescription>Importe une sauvegarde JSON de ScoreCompte.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-3">
@@ -247,27 +278,10 @@ export function ImportExportPage() {
         </CardContent>
       </Card>
 
-      {/* Info */}
-      <Card>
-        <CardHeader>
-          <CardTitle>💡 Conseils</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground space-y-2">
-          <p>
-            <strong>Export JSON :</strong> Sauvegarde complète de vos données. Recommandé pour la backup.
-          </p>
-          <p>
-            <strong>Export CSV :</strong> Données des parties terminées uniquement, compatible Excel.
-            Utilise le séparateur ";" pour Excel français.
-          </p>
-          <p>
-            <strong>Import Fusion :</strong> Conserve vos données existantes et ajoute les nouvelles.
-          </p>
-          <p>
-            <strong>Import Remplacement :</strong> Efface tout et restaure uniquement les données du fichier.
-          </p>
-        </CardContent>
-      </Card>
+      <p className="muted">
+        Garde une copie JSON complète avant un remplacement. Le CSV sert à consulter les résultats dans
+        un tableur.
+      </p>
     </div>
   )
 }

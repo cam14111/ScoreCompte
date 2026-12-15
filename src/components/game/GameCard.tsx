@@ -1,147 +1,108 @@
-import { memo } from 'react'
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card'
-import { PlayerAvatar } from '@/components/players/PlayerAvatar'
+import {
+  ChevronRight,
+  Crown,
+  Ellipsis,
+  Trash2,
+  Tally1,
+  Tally2,
+  Tally3,
+  Tally4,
+  Tally5,
+} from 'lucide-react'
+import { type Board, roundsLabel, titleOf, winnerNames } from '@/data/board'
+import { gamesRepository } from '@/data/repositories/gamesRepository'
+import { TableAvatars } from '@/components/players/Pawn'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { Trophy, Users, Hash, TrendingDown, Clock, Trash2 } from 'lucide-react'
-import { formatDistanceToNow } from 'date-fns'
-import { fr } from 'date-fns/locale'
-import { useConfirm } from '@/hooks/useDialog'
-import type { Game, Player } from '@/data/db'
 
-interface GameCardProps {
-  game: Game
-  players: Player[]
-  turnCount?: number
-  winner?: Player
-  onDelete?: (gameId: string) => void
-}
-
-export const GameCard = memo(function GameCard({ game, players, turnCount = 0, winner, onDelete }: GameCardProps) {
-  const isFinished = game.status === 'FINISHED'
-  const { isOpen, options, confirm, handleConfirm, handleCancel } = useConfirm()
-
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-
-    if (!onDelete) return
-
-    const confirmed = await confirm({
-      title: 'Supprimer la partie',
-      message: `Supprimer la partie "${game.title || game.gameName}" ?\n\nCette action est irréversible.`,
-      destructive: true,
-      confirmText: 'Supprimer',
-      cancelText: 'Annuler'
-    })
-
-    if (confirmed) {
-      onDelete(game.id)
-    }
-  }
-
+export function GameCard({
+  b,
+  manage = false,
+  resume = false,
+}: {
+  b: Board
+  manage?: boolean
+  resume?: boolean
+}) {
+  const [extra, set] = useState(false)
+  const { game, players, complete } = b
+  const running = game.status === 'IN_PROGRESS'
+  const n = complete.length
+  const Mark = [Tally5, Tally1, Tally2, Tally3, Tally4][n % 5]
   return (
-    <>
-      <ConfirmDialog
-        open={isOpen}
-        onOpenChange={handleCancel}
-        title={options?.title}
-        message={options?.message || ''}
-        confirmText={options?.confirmText}
-        cancelText={options?.cancelText}
-        destructive={options?.destructive}
-        onConfirm={handleConfirm}
-        onCancel={handleCancel}
-      />
-      <div className="relative">
-        <Link to={isFinished ? '/games/$gameId/results' : '/games/$gameId'} params={{ gameId: game.id }}>
-        <Card className="cursor-pointer hover:bg-accent/50 transition-colors touch-manipulation">
-          <CardHeader>
-            <div className="flex items-start justify-between gap-4 mb-2">
-              <div className="flex-1 min-w-0">
-                <CardTitle className="text-lg">
-                  {game.title || game.gameName}
-                </CardTitle>
-                {game.title && (
-                  <p className="text-sm text-muted-foreground mt-1">{game.gameName}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {isFinished && winner && (
-                  <span className="text-sm font-medium text-foreground">{winner.name}</span>
-                )}
-                {isFinished && (
-                  <Trophy className="h-5 w-5 text-yellow-500" />
-                )}
-                {onDelete && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={handleDelete}
-                    aria-label="Supprimer la partie"
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-          <CardDescription>
-            {/* Players */}
-            <div className="flex items-center gap-2 mb-2">
-              <div className="flex -space-x-2">
-                {players.slice(0, 4).map((player) => (
-                  <div key={player.id} className="ring-2 ring-background rounded-full">
-                    <PlayerAvatar
-                      type={player.avatarType}
-                      value={player.avatarValue}
-                      color={player.color}
-                      name={player.name}
-                      size="sm"
-                    />
-                  </div>
-                ))}
-                {players.length > 4 && (
-                  <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-xs font-medium ring-2 ring-background">
-                    +{players.length - 4}
-                  </div>
-                )}
-              </div>
-              <span className="text-xs flex items-center gap-1">
-                <Users className="h-3 w-3" />
-                {players.length}
-              </span>
-            </div>
-
-            {/* Meta info */}
-            <div className="flex flex-wrap gap-3 text-xs">
-              {turnCount > 0 && (
-                <span className="flex items-center gap-1">
-                  <Hash className="h-3.5 w-3.5" />
-                  {turnCount} {turnCount > 1 ? 'tours' : 'tour'}
-                </span>
-              )}
-              {game.scoringMode === 'INVERTED' && (
-                <span className="flex items-center gap-1">
-                  <TrendingDown className="h-3.5 w-3.5" />
-                  Inversé
-                </span>
-              )}
-              <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
-                {formatDistanceToNow(new Date(game.startedAt), {
-                  addSuffix: true,
-                  locale: fr
-                })}
-              </span>
-            </div>
-          </CardDescription>
-          </CardHeader>
-        </Card>
-      </Link>
+    <div className={'gameCard ' + (resume ? 'resume' : '')}>
+      <div className="line">
+        <Link
+          className="grow min-w-0"
+          to={running ? '/games/$gameId' : '/games/$gameId/results'}
+          params={{ gameId: game.id }}
+        >
+          <div className="line justify-between">
+            <h3 className="truncate">
+              {resume ? 'Reprendre ' : ''}
+              {titleOf(game)}
+            </h3>
+            <ChevronRight size={20} />
+          </div>
+          <div className="muted line">
+            {n > 0 && <Mark size={17} />}
+            {roundsLabel(n)} jouée{n > 1 ? 's' : ''}
+            {running
+              ? ' · ' +
+                (b.partial.length
+                  ? 'À compléter'
+                  : game.showTurns
+                    ? 'Manche ' + (n + 1) + ' à saisir'
+                    : 'À suivre')
+              : ''}
+          </div>
+          <div className="line mt-3 justify-between flex-wrap">
+            <TableAvatars players={players} />
+            {!running && b.winners.length > 0 ? (
+              <b className="line">
+                <Crown size={18} />
+                {winnerNames(b)} · {b.ranking[0].score} pts
+              </b>
+            ) : (
+              <span className="muted">{players.length} joueurs</span>
+            )}
+          </div>
+          {!resume && (
+            <span className="muted">
+              {new Date(game.startedAt).toLocaleString('fr-FR', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+              {game.eveningId ? ' · Soirée' : ''}
+              {!running && !n ? ' · Hors statistiques' : ''}
+            </span>
+          )}
+        </Link>
+        {manage && (
+          <button
+            className="icon"
+            aria-label={'Options ' + titleOf(game)}
+            aria-expanded={extra}
+            onClick={() => set(!extra)}
+          >
+            <Ellipsis />
+          </button>
+        )}
       </div>
-    </>
+      {extra && (
+        <Button
+          variant="outline"
+          className="mt-3"
+          onClick={() => {
+            if (confirm('Supprimer cette partie et ses scores ?'))
+              void gamesRepository.softDelete(game.id)
+          }}
+        >
+          <Trash2 />
+          Supprimer la partie
+        </Button>
+      )}
+    </div>
   )
-})
+}

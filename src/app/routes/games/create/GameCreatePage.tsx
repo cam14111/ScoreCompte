@@ -1,317 +1,377 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { format } from 'date-fns'
-import { fr } from 'date-fns/locale'
-import { gamesRepository } from '@/data/repositories/gamesRepository'
-import { gameModelsRepository } from '@/data/repositories/gameModelsRepository'
+import { ArrowRight, Plus, Check, Star, Users, ChevronDown, X } from 'lucide-react'
+import { gamesRepository as games } from '@/data/repositories/gamesRepository'
+import { gameModelsRepository as models } from '@/data/repositories/gameModelsRepository'
 import { playersRepository } from '@/data/repositories/playersRepository'
+import { db, type GameModel, type Player, generateId } from '@/data/db'
+import { readBoards, rules, type Board } from '@/data/board'
+import { useAlertDialog } from '@/contexts/AlertContext'
+import { scoring, RuleFields } from '@/components/game/Rules'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { Label } from '@/components/ui/Label'
-import { Switch } from '@/components/ui/Switch'
-import { PlayerAvatar } from '@/components/players/PlayerAvatar'
-import { ArrowLeft, Plus, X } from 'lucide-react'
-import type { GameModel } from '@/data/db'
-import { useAlertDialog } from '@/contexts/AlertContext'
+import { Pawn } from '@/components/players/Pawn'
+import { PLAYER_COLORS } from '@/lib/colors'
 
+type Draft = { model: string; ids: string[]; title: string; config: ReturnType<typeof scoring> }
+const free = { id: 'free', name: 'Partie libre', minPlayers: 2, maxPlayers: 100, ...scoring() }
+function draft(model?: GameModel, ids: string[] = []): Draft {
+  return { model: model?.id ?? '', ids, title: '', config: scoring(model) }
+}
 export function GameCreatePage() {
+  const params = useSearch({ from: '/games/new' })
+  const data = useLiveQuery(
+    async () => ({
+      library: await models.getAll(),
+      people: await playersRepository.getAll(),
+      boards: await readBoards(),
+    }),
+    [],
+  )
+  if (!data) return null
+  return <Setup key={JSON.stringify(params)} {...data} {...params} />
+}
+
+function Setup({
+  people,
+  boards,
+  library,
+  model,
+  evening,
+  table,
+}: {
+  people: Player[]
+  boards: Board[]
+  library: GameModel[]
+  model?: string
+  evening?: string
+  table?: string
+}) {
   const navigate = useNavigate()
   const { showAlert } = useAlertDialog()
-  const models = useLiveQuery(() => gameModelsRepository.getAll(), [])
-  const players = useLiveQuery(() => playersRepository.getAll(), [])
-
-  const [selectedModel, setSelectedModel] = useState<GameModel | null>(null)
-  const [title, setTitle] = useState('')
-  const [gameName, setGameName] = useState('')
-  const [scoreLimit, setScoreLimit] = useState<number | undefined>()
-  const [turnLimit, setTurnLimit] = useState<number | undefined>()
-  const [scoringMode, setScoringMode] = useState<'NORMAL' | 'INVERTED'>('NORMAL')
-  const [showTurns, setShowTurns] = useState(true)
-  const [showIntermediate, setShowIntermediate] = useState(true)
-  const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([])
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  useEffect(() => {
-    // Générer le titre automatiquement
-    const now = new Date()
-    const dateTimeStr = format(now, 'EEEE d MMMM yyyy HH:mm', { locale: fr })
-    const capitalizedDateTime = dateTimeStr.charAt(0).toUpperCase() + dateTimeStr.slice(1)
-
-    if (selectedModel) {
-      setGameName(selectedModel.name)
-      setScoringMode(selectedModel.scoringMode)
-      setScoreLimit(selectedModel.scoreLimit)
-      setTurnLimit(selectedModel.turnLimit)
-      setTitle(`${selectedModel.name} ${capitalizedDateTime}`)
-    } else {
-      setTitle(`Partie ${capitalizedDateTime}`)
-    }
-  }, [selectedModel])
-
-  const togglePlayer = (playerId: string) => {
-    setSelectedPlayerIds(prev => {
-      if (prev.includes(playerId)) {
-        // Désélection toujours possible
-        return prev.filter(id => id !== playerId)
-      } else {
-        // Vérifier le nombre max de joueurs du modèle
-        const maxAllowed = selectedModel?.maxPlayers
-        if (maxAllowed && prev.length >= maxAllowed) {
-          return prev // Ne pas ajouter si on a atteint la limite
-        }
-        return [...prev, playerId]
-      }
-    })
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    // Validation du nombre de joueurs
-    const minRequired = selectedModel?.minPlayers || 2
-    const maxAllowed = selectedModel?.maxPlayers
-
-    if (!gameName.trim() || selectedPlayerIds.length < minRequired) return
-    if (maxAllowed && selectedPlayerIds.length > maxAllowed) return
-
-    setIsSubmitting(true)
+  const storage = ['table-v3', model, evening, table].join(':')
+  const previous = boards.find((b) => b.game.id === table) ?? boards[0]
+  const last = previous?.players.filter((p) => !p.deletedAt).map((p) => p.id) ?? []
+  const [form, set] = useState<Draft>(() => {
     try {
-      const game = await gamesRepository.create({
-        modelId: selectedModel?.id,
-        title: title.trim() || undefined,
-        gameName: gameName.trim(),
-        scoreLimit,
-        turnLimit,
-        scoringMode,
-        showTurns,
-        showIntermediate,
-        playerIds: selectedPlayerIds
+      const saved = sessionStorage.getItem(storage)
+      if (saved) {
+        const v: Draft = JSON.parse(saved)
+        return { ...v, ids: v.ids.filter((id) => people.some((p) => p.id === id)) }
+      }
+    } catch {
+      /* Brouillon indisponible */
+    }
+    return draft(
+      library.find((m) => m.id === model),
+      table ? last : [],
+    )
+  })
+  const [guest, enter] = useState('')
+  const [busy, lock] = useState(false)
+  const [picking, pick] = useState(!form.model)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storage, JSON.stringify(form))
+    } catch {
+      /* Stockage indisponible */
+    }
+  }, [form, storage])
+  const selected = form.model === 'free' ? free : library.find((m) => m.id === form.model)
+  const ids = form.ids
+  const invalidLimit = [form.config.scoreLimit, form.config.turnLimit].some(
+    (v) => v !== undefined && (!Number.isSafeInteger(v) || v < 1 || v > 9999999),
+  )
+  const min = selected?.minPlayers ?? 2,
+    max = selected?.maxPlayers ?? 100
+  const chosen = ids.map((id) => people.find((p) => p.id === id)).filter((p): p is Player => !!p)
+  const favorite = library.filter((m) => m.favorite)
+  const recent = [...new Set(boards.map((b) => b.game.modelId))]
+    .map((id) => library.find((m) => m.id === id))
+    .filter((m): m is GameModel => !!m && !m.favorite)
+    .slice(0, 5)
+  const rest = library
+    .filter((m) => !m.favorite && !recent.includes(m))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  function choose(id: string) {
+    const game = library.find((m) => m.id === id)
+    set({ ...draft(game, ids), model: id })
+    pick(false)
+  }
+  function toggle(id: string) {
+    if (ids.includes(id)) set({ ...form, ids: ids.filter((i) => i !== id) })
+    else if (ids.length < max) set({ ...form, ids: [...ids, id] })
+  }
+  async function add() {
+    if (busy) return
+    const names = [
+      ...new Set(
+        guest
+          .split(/[,;\n]+/)
+          .map((n) => n.trim())
+          .filter(Boolean),
+      ),
+    ]
+    if (!names.length) return
+    const fresh = names.filter(
+      (name) => !chosen.some((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase()),
+    )
+    if (fresh.length + ids.length > max) {
+      showAlert({ message: 'Cette table accepte au maximum ' + max + ' joueurs.' })
+      return
+    }
+    lock(true)
+    try {
+      const colors = [1, 10, 12, 7, 3, 14, 0, 5, 11, 8, 2, 4, 6, 9, 13, 15, 16].map(
+        (i) => PLAYER_COLORS[i].value,
+      )
+      const added = await db.transaction('rw', db.players, async () => {
+        const members = [...people]
+        const next = new Set(ids)
+        for (const name of names) {
+          const found = members.find(
+            (p) => p.name.localeCompare(name, 'fr', { sensitivity: 'accent' }) === 0,
+          )
+          if (found) {
+            next.add(found.id)
+            continue
+          }
+          const color =
+            colors.find((c) => !members.some((p) => p.color === c)) ??
+            colors[members.length % colors.length]
+          const p = await playersRepository.create({
+            name,
+            color,
+            avatarType: 'initial',
+            avatarValue: name[0].toUpperCase(),
+          })
+          members.push(p)
+          next.add(p.id)
+        }
+        return [...next]
       })
-
-      navigate({ to: '/games/$gameId', params: { gameId: game.id } })
-    } catch (error) {
-      console.error('Error creating game:', error)
-      showAlert({ title: 'Erreur', message: 'Erreur lors de la création de la partie', type: 'error' })
+      set({ ...form, ids: added })
+      enter('')
+      input.current?.focus()
+    } catch {
+      showAlert({ message: 'Impossible d’ajouter ces joueurs.' })
     } finally {
-      setIsSubmitting(false)
+      lock(false)
     }
   }
-
-  if (!models || !players) {
-    return (
-      <div className="container mx-auto p-4">
-        <p>Chargement...</p>
-      </div>
-    )
+  async function start() {
+    if (!selected || invalidLimit || busy || ids.length < min || ids.length > max) return
+    lock(true)
+    try {
+      const game = await games.create({
+        ...form.config,
+        playerIds: ids,
+        modelId: form.model === 'free' ? undefined : selected.id,
+        gameName: selected.name,
+        title: form.title.trim() || undefined,
+        eveningId: evening === 'new' ? generateId() : evening,
+      })
+      try {
+        sessionStorage.removeItem(storage)
+      } catch {
+        /* Stockage indisponible */
+      }
+      await navigate({ to: '/games/$gameId', params: { gameId: game.id }, replace: true })
+    } catch (e) {
+      lock(false)
+      showAlert({ message: String(e) })
+    }
   }
-
+  const gap = min - ids.length
   return (
-    <div className="container mx-auto p-4 max-w-2xl">
-      <div className="mb-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate({ to: '/games' })}
-          className="mb-2"
-        >
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Retour
-        </Button>
-        <h1 className="text-2xl font-bold">Nouvelle partie</h1>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Model selection */}
-        {models.length > 0 && (
-          <div className="space-y-2">
-            <Label>Modèle de jeu (optionnel)</Label>
-            <div className="grid gap-2">
-              <Button
-                type="button"
-                variant={!selectedModel ? 'default' : 'outline'}
-                className="justify-start"
-                onClick={() => setSelectedModel(null)}
-              >
-                Partie personnalisée
-              </Button>
-              {models.map(model => (
-                <Button
-                  key={model.id}
-                  type="button"
-                  variant={selectedModel?.id === model.id ? 'default' : 'outline'}
-                  className="justify-start"
-                  onClick={() => setSelectedModel(model)}
-                >
-                  {model.name}
+    <div className="page narrow setup space-y-5">
+      <h1>{evening ? (evening === 'new' ? 'Nouvelle soirée' : 'Jeu suivant') : 'Nouvelle partie'}</h1>
+      {evening && (
+        <p className="muted">
+          Classement de la soirée · Une victoire par gagnant, même en cas d’égalité.
+        </p>
+      )}
+      <section className="space-y-3">
+        <h2>À quoi on joue ?</h2>
+        {selected && !picking ? (
+          <button className="panel line w-full text-left" onClick={() => pick(true)}>
+            <span className="grow">
+              <strong className="text-xl">{selected.name}</strong>
+              <span className="muted block">
+                {min} à {max} joueurs · {rules(form.config)}
+              </span>
+            </span>
+            <ChevronDown />
+          </button>
+        ) : (
+          <>
+            {favorite.length > 0 && (
+              <div className="actions">
+                {favorite.map((m) => (
+                  <Button variant="secondary" key={m.id} onClick={() => choose(m.id)}>
+                    <Star size={16} />
+                    {m.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <label className="block">
+              <span className="sr-only">Choisir un modèle</span>
+              <select value={selected?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+                <option disabled value="">
+                  Choisir un modèle
+                </option>
+                <option value="free">Partie libre</option>
+                {(
+                  [
+                    ['Favoris', favorite],
+                    ['Récents', recent],
+                    ['Tous les autres jeux', rest],
+                  ] as const
+                ).map(([label, list]) =>
+                  list.length ? (
+                    <optgroup key={label} label={label}>
+                      {list.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null,
+                )}
+              </select>
+            </label>
+            <div className="actions">
+              {(recent.length
+                ? recent
+                : library.filter(
+                    (m) =>
+                      ['skyjo', '6-qui-prend', 'flip-7'].includes(m.predefinedId ?? '') && !m.favorite,
+                  )
+              ).map((m) => (
+                <Button key={m.id} variant="outline" onClick={() => choose(m.id)}>
+                  {m.name}
                 </Button>
               ))}
+              {selected && (
+                <Button variant="ghost" onClick={() => pick(false)}>
+                  Garder {selected.name}
+                </Button>
+              )}
             </div>
-          </div>
+            <Link className="muted underline" to="/models">
+              Gérer mes modèles
+            </Link>
+          </>
         )}
-
-        {/* Title (optional) */}
-        <div className="space-y-2">
-          <Label htmlFor="title">Titre (optionnel)</Label>
-          <Input
-            id="title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Ex: Soirée du 25 décembre"
-          />
-        </div>
-
-        {/* Game name */}
-        <div className="space-y-2">
-          <Label htmlFor="gameName">Nom du jeu *</Label>
-          <Input
-            id="gameName"
-            type="text"
-            value={gameName}
-            onChange={(e) => setGameName(e.target.value)}
-            placeholder="Ex: Papayoo"
-            required
-          />
-        </div>
-
-        {/* Limits */}
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="scoreLimit">Score max (opt.)</Label>
-            <Input
-              id="scoreLimit"
-              type="number"
-              min={1}
-              inputMode="numeric"
-              value={scoreLimit || ''}
-              onChange={(e) => {
-                const v = parseInt(e.target.value)
-                setScoreLimit(Number.isFinite(v) && v > 0 ? v : undefined)
-              }}
-              placeholder="Illimité"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="turnLimit">Nb tours (opt.)</Label>
-            <Input
-              id="turnLimit"
-              type="number"
-              min={1}
-              inputMode="numeric"
-              value={turnLimit || ''}
-              onChange={(e) => {
-                const v = parseInt(e.target.value)
-                setTurnLimit(Number.isFinite(v) && v > 0 ? v : undefined)
-              }}
-              placeholder="Illimité"
-            />
-          </div>
-        </div>
-
-        {/* Options */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between p-3 border rounded-lg">
-            <Label>Marquage inversé</Label>
-            <Switch
-              checked={scoringMode === 'INVERTED'}
-              onCheckedChange={(checked) => setScoringMode(checked ? 'INVERTED' : 'NORMAL')}
-            />
-          </div>
-          <div className="flex items-center justify-between p-3 border rounded-lg">
-            <Label>Afficher tours</Label>
-            <Switch checked={showTurns} onCheckedChange={setShowTurns} />
-          </div>
-          <div className="flex items-center justify-between p-3 border rounded-lg">
-            <Label>Afficher résultats intermédiaires</Label>
-            <Switch checked={showIntermediate} onCheckedChange={setShowIntermediate} />
-          </div>
-        </div>
-
-        {/* Player selection */}
-        <div className="space-y-3">
-          <Label>
-            Joueurs * {selectedModel
-              ? `(${selectedModel.minPlayers} à ${selectedModel.maxPlayers})`
-              : '(min. 2)'}
-          </Label>
-          {players.length === 0 ? (
-            <div className="text-center p-8 border rounded-lg border-dashed">
-              <p className="text-sm text-muted-foreground mb-3">Aucun joueur</p>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => navigate({ to: '/players/new' })}
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                Créer un joueur
-              </Button>
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              {players.map(player => {
-                const isSelected = selectedPlayerIds.includes(player.id)
-                const maxReached = !!(selectedModel?.maxPlayers && selectedPlayerIds.length >= selectedModel.maxPlayers && !isSelected)
-
-                return (
-                  <button
-                    key={player.id}
-                    type="button"
-                    disabled={maxReached}
-                    className={`flex items-center gap-3 p-3 border rounded-lg transition-colors touch-manipulation ${
-                      isSelected
-                        ? 'bg-primary/10 border-primary'
-                        : maxReached
-                        ? 'opacity-50 cursor-not-allowed'
-                        : 'hover:bg-accent'
-                    }`}
-                    onClick={() => togglePlayer(player.id)}
-                  >
-                    <PlayerAvatar
-                      type={player.avatarType}
-                      value={player.avatarValue}
-                      color={player.color}
-                      name={player.name}
-                      size="sm"
-                    />
-                    <span className="flex-1 text-left font-medium">{player.name}</span>
-                    {isSelected && (
-                      <X className="h-4 w-4 text-primary" />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+        {selected && (
+          <details className="fold">
+            <summary>Réglages de cette partie</summary>
+            <RuleFields value={form.config} update={(config) => set({ ...form, config })} />
+            <label className="block mt-4">
+              Titre facultatif
+              <Input
+                value={form.title}
+                maxLength={70}
+                onChange={(e) => set({ ...form, title: e.target.value })}
+              />
+            </label>
+          </details>
+        )}
+      </section>
+      <section className="space-y-3">
+        <div className="line justify-between">
+          <h2>À table · {ids.length}</h2>
+          {last.length > 1 && (
+            <Button variant="secondary" onClick={() => set({ ...form, ids: last })}>
+              <Users size={16} />
+              Même table
+            </Button>
           )}
-          <p className="text-xs text-muted-foreground">
-            {selectedPlayerIds.length} joueur{selectedPlayerIds.length > 1 ? 's' : ''} sélectionné{selectedPlayerIds.length > 1 ? 's' : ''}
+        </div>
+        <div className="actions">
+          {chosen.map((p) => (
+            <button
+              className="chip"
+              key={p.id}
+              onClick={() => toggle(p.id)}
+              aria-label={'Retirer ' + p.name}
+            >
+              <Pawn player={p} table={chosen} small />
+              {p.name}
+              <X size={15} />
+            </button>
+          ))}
+        </div>
+        <form
+          className="line"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void add()
+          }}
+        >
+          <Input
+            ref={input}
+            aria-label="Prénoms des invités"
+            placeholder="Léa, Lou, Nina…"
+            value={guest}
+            maxLength={260}
+            onChange={(e) => enter(e.target.value)}
+          />
+          <Button type="submit" variant="secondary" disabled={!guest.trim() || busy}>
+            <Plus size={18} />
+            Invité
+          </Button>
+        </form>
+        <p className="muted">
+          Sépare les prénoms par des virgules. Les nouveaux joueurs seront gardés sur cet appareil.
+        </p>
+        <div className="actions">
+          {people
+            .filter((p) => !ids.includes(p.id))
+            .map((p) => (
+              <button
+                className="chip outline-chip"
+                disabled={ids.length >= max}
+                key={p.id}
+                onClick={() => toggle(p.id)}
+              >
+                <Pawn player={p} small table={people} />
+                {p.name}
+              </button>
+            ))}
+        </div>
+      </section>
+      <div className="sticky-action">
+        {invalidLimit && (
+          <p role="alert">
+            Choisis des limites entières entre 1 et 9 999 999 ou laisse les champs vides.
           </p>
-        </div>
-
-        {/* Submit */}
-        <div className="flex gap-3 pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => navigate({ to: '/games' })}
-            className="flex-1"
-          >
-            Annuler
-          </Button>
-          <Button
-            type="submit"
-            disabled={
-              !gameName.trim() ||
-              selectedPlayerIds.length < (selectedModel?.minPlayers || 2) ||
-              (selectedModel?.maxPlayers && selectedPlayerIds.length > selectedModel.maxPlayers) ||
-              isSubmitting
-            }
-            className="flex-1"
-          >
-            {isSubmitting ? 'Création...' : 'Démarrer la partie'}
-          </Button>
-        </div>
-      </form>
+        )}
+        <Button
+          className="w-full"
+          disabled={busy || invalidLimit || !selected || !!guest.trim() || gap > 0 || ids.length > max}
+          onClick={start}
+        >
+          {!selected ? (
+            'Choisir un jeu'
+          ) : guest.trim() ? (
+            'Valider les invités'
+          ) : gap > 0 ? (
+            'Encore ' + gap + ' joueur' + (gap > 1 ? 's' : '')
+          ) : ids.length > max ? (
+            'Maximum ' + max + ' joueurs'
+          ) : (
+            <>
+              <Check size={18} />
+              Démarrer la partie
+              <ArrowRight size={18} />
+            </>
+          )}
+        </Button>
+      </div>
     </div>
   )
 }

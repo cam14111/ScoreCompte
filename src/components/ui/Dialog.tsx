@@ -9,39 +9,25 @@ interface DialogProps {
 }
 
 const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) => {
+  const ref = React.useRef<HTMLDialogElement>(null)
   React.useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onOpenChange?.(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [open, onOpenChange])
-
-  if (!open) return null
-
-  const handleBackdropClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      onOpenChange?.(false)
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
-      onClick={handleBackdropClick}
-      role="dialog"
-      aria-modal="true"
+    const dialog = ref.current
+    if (!open || !dialog) return
+    dialog.showModal()
+    return () => dialog.close()
+  }, [open])
+  return open ? (
+    <dialog
+      ref={ref}
+      className="sheet"
+      onCancel={() => onOpenChange?.(false)}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onOpenChange?.(false)
+      }}
     >
-      <div
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm"
-        aria-hidden="true"
-      />
       {children}
-    </div>
-  )
+    </dialog>
+  ) : null
 }
 
 const DialogContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
@@ -49,14 +35,14 @@ const DialogContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTML
     <div
       ref={ref}
       className={cn(
-        'relative z-50 w-full max-w-lg rounded-t-xl sm:rounded-xl border bg-background p-6 shadow-lg',
-        className
+        'relative z-50 w-full max-w-lg rounded-t-xl sm:rounded-xl border bg-background p-5 shadow-lg',
+        className,
       )}
       {...props}
     >
       {children}
     </div>
-  )
+  ),
 )
 DialogContent.displayName = 'DialogContent'
 
@@ -80,15 +66,16 @@ const DialogTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HT
       className={cn('text-lg font-semibold leading-none tracking-tight', className)}
       {...props}
     />
-  )
+  ),
 )
 DialogTitle.displayName = 'DialogTitle'
 
-const DialogDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
-  ({ className, ...props }, ref) => (
-    <p ref={ref} className={cn('text-sm text-muted-foreground', className)} {...props} />
-  )
-)
+const DialogDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, ...props }, ref) => (
+  <p ref={ref} className={cn('text-sm text-muted-foreground', className)} {...props} />
+))
 DialogDescription.displayName = 'DialogDescription'
 
 const DialogClose = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement>>(
@@ -98,14 +85,14 @@ const DialogClose = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribut
       type={type}
       className={cn(
         'absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none',
-        className
+        className,
       )}
       {...props}
     >
       <X className="h-4 w-4" />
-      <span className="sr-only">Close</span>
+      <span className="sr-only">Fermer</span>
     </button>
-  )
+  ),
 )
 DialogClose.displayName = 'DialogClose'
 

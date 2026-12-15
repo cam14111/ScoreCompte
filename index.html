@@ -9,7 +9,10 @@
     <script>
       (function() {
         try {
-          var t = localStorage.getItem('app_theme');
+          var style = localStorage.getItem('score_style');
+          if (['carnet','arcade','classique'].indexOf(style)<0) style='classique';
+          document.documentElement.dataset.style=style;
+          var t = localStorage.getItem('app_theme') || (style==='carnet'?'light':'dark');
           var resolved = t === 'light' || t === 'dark'
             ? t
             : (t === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
@@ -21,9 +24,9 @@
         } catch (e) {}
       })();
     </script>
-    <meta name="description" content="Score tracking app for board games - offline-first PWA" />
+    <meta name="description" content="Tes parties et tes scores de jeux de société, même hors ligne." />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>Score Counter</title>
+    <title>ScoreCompte</title>
     <!-- GitHub Pages SPA redirect handler -->
     <script>
       (function(l) {

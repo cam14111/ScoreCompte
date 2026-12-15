@@ -25,6 +25,7 @@ export interface GameModel {
   rules?: any
   isPredefined?: boolean
   isHidden?: boolean
+  favorite?: boolean
   predefinedId?: string
   createdAt: number
   updatedAt: number
@@ -45,6 +46,8 @@ export interface Game {
   startedAt: number
   finishedAt?: number
   winnerPlayerId?: string
+  winnerIds?: string[]
+  eveningId?: string
   createdAt: number
   updatedAt: number
   deletedAt?: number
@@ -108,12 +111,12 @@ class ScoreCounterDB extends Dexie {
       gamePlayers: 'id, gameId, playerId, updatedAt, deletedAt',
       turns: 'id, gameId, turnIndex, updatedAt, deletedAt',
       turnScores: 'id, [turnId+playerId], turnId, playerId, updatedAt, deletedAt',
-      settings: 'userId'
+      settings: 'userId',
     })
 
     // Version 2: Add isPredefined and isHidden indexes to gameModels
     this.version(2).stores({
-      gameModels: 'id, name, isPredefined, isHidden, updatedAt, deletedAt'
+      gameModels: 'id, name, isPredefined, isHidden, updatedAt, deletedAt',
     })
   }
 }

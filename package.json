@@ -1,17 +1,22 @@
 {
   "name": "score-counter-pwa",
   "private": true,
-  "version": "2.6.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "playwright test",
     "test:auth": "playwright test tests/google-auth.spec.js",
     "build": "tsc && vite build",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
     "@tanstack/react-router": "^1.81.9",
+    "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
@@ -19,12 +24,14 @@
     "dexie-react-hooks": "^1.1.7",
     "lucide-react": "^0.469.0",
     "pako": "^2.1.0",
+    "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
+    "@types/canvas-confetti": "^1.9.0",
     "@types/pako": "^2.0.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",

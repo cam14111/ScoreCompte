@@ -1,14 +1,27 @@
-# 🎯 Score Counter - PWA de Comptage de Scores
+# ScoreCompte
 
-Application web progressive (PWA) mobile-first pour le comptage de scores de jeux de société. Fonctionne 100% hors-ligne avec stockage local sécurisé.
+[ScoreCompte](https://cam14111.github.io/ScoreCompte/) permet de compter les points sur téléphone ou ordinateur. Les parties restent disponibles hors ligne après le premier chargement. La sauvegarde Google Drive est facultative et demande une connexion.
 
-![Version](https://img.shields.io/badge/version-2.6.0-blue)
+![Version](https://img.shields.io/badge/version-3.0.0-blue)
 ![PWA](https://img.shields.io/badge/PWA-ready-green)
 ![Offline](https://img.shields.io/badge/offline-100%25-brightgreen)
 ![GitHub Pages](https://img.shields.io/badge/deploy-GitHub%20Pages-success)
 ![Performance](https://img.shields.io/badge/performance-optimized-brightgreen)
 
-## 🆕 Nouveautés Version 2.x
+## Version 3.0
+
+- Choisis **Classique**, **Carnet** ou **Arcade** avec la palette en haut à droite ou dans les options de la partie. Le choix reste sur cet appareil. Le mode clair, sombre ou système reste réglable séparément.
+- Sélectionne un jeu parmi 50 modèles modifiables ou une partie libre. Les favoris et jeux récents sont accessibles directement. Les préréglages pilotent le comptage, les points sont saisis à la table.
+- Ajoute plusieurs invités en séparant leurs prénoms par des virgules. **Même table**, **Revanche** et **Nouvelle soirée** permettent de réutiliser les joueurs.
+- Seules les manches complètes comptent dans les résultats, le CSV et les statistiques. Un zéro est un score valide. Chaque premier ex æquo reçoit une victoire, y compris au classement de soirée.
+- Partage un modèle par lien ou QR code. Il contient le nom et les réglages du modèle. La carte PNG des résultats présente les prénoms et scores des dix premiers.
+- La mise à jour conserve la base locale et ajoute les modèles manquants. Les imports JSON et Drive utilisent une transaction unique. Drive doit confirmer la copie de sécurité avant une restauration.
+
+### Vérifications locales
+
+Après `npm ci`, installe Chromium avec `npx playwright install chromium` ou indique un exécutable existant avec `CHROMIUM_PATH`. Lance `npm run lint`, `npm test` puis `npm run build`. Les scénarios Playwright utilisent des comptes simulés et des données fictives. Les comparaisons des trois styles sont documentées dans [design-qa.md](design-qa.md).
+
+## Historique de la version 2.x
 
 ### Revue complète & améliorations (2.6.0) 🚀
 - **Mobile** : les boutons « Retour / Terminer » de la grille de scores sont de nouveau visibles sans scroller
@@ -131,7 +144,7 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 
 ### 🎮 Gestion des Parties
 - **Création de parties** avec configuration complète
-  - Sélection de modèle de jeu ou création personnalisée
+  - Choix dans la liste des modèles ou partie libre
   - Choix des joueurs (minimum 2)
   - Score limite et nombre de tours (optionnels)
   - Mode de scoring normal ou inversé
@@ -152,7 +165,7 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 ### 🏆 Résultats & Podium
 - **Podium visuel** pour le top 3
 - **Classement complet** avec gestion des ex-aequo
-- **Fonction "Rejouer"** pour relancer une partie avec la même config
+- **Fonction "Revanche"** pour relancer une partie avec la même config
 - **Statistiques** par joueur (victoires, parties jouées)
 
 ### 👥 Gestion des Joueurs
@@ -160,7 +173,7 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 - **Avatars personnalisables**
   - Initiales auto-générées
   - 25+ icônes Lucide
-  - Upload d'images personnelles (PNG, JPG, 500 KB max) ✨ NEW
+  - Import d’images personnelles redimensionnées sur l’appareil
 - **Palette de 17 couleurs** avec contraste intelligent
 - **Statistiques** individuelles basiques (parties, victoires)
 - **Statistiques avancées** ✨ NEW :
@@ -172,8 +185,8 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 - **Création de modèles réutilisables**
   - Configuration des règles de scoring
   - Nombre de joueurs min/max
-  - Mode de saisie (tous ensemble / tour par joueur)
-- **7 modèles prédéfinis** inclus :
+  - Affichage des numéros de manche et des totaux intermédiaires
+- **50 modèles prédéfinis** dont les sept premiers jeux
   - **Skyjo** : 2-8 joueurs, score inversé, limite 100 points
   - **6 qui prend!** : 2-10 joueurs, score inversé, limite 66 points
   - **Papayoo** : 3-8 joueurs, score inversé, 5 tours
@@ -188,12 +201,12 @@ Application web progressive (PWA) mobile-first pour le comptage de scores de jeu
 - **Masquage de modèles** :
   - Masquer un modèle le retire de la liste de création de partie
   - Il reste visible dans l'écran de gestion des modèles
-  - Bouton "Voir cachés" pour afficher/masquer les modèles cachés
+  - Filtre « Masqués » pour réafficher un modèle
 - **Validation** : impossible de supprimer un modèle en cours d'utilisation
 
 ### ⚙️ Paramètres & Personnalisation
 - **Thèmes** : Système / Clair / Sombre
-- **Contraste** : Défaut / Moyen / Élevé (accessibilité)
+- **Style de jeu** au choix entre Carnet, Arcade et Classique
 - **Application en temps réel** des changements
 
 ### 💾 Export / Import / Sauvegarde Cloud

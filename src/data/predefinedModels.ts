@@ -1,6 +1,9 @@
 import type { GameModel } from './db'
 
-export interface PredefinedModel extends Omit<GameModel, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'dirty'> {
+export interface PredefinedModel extends Omit<
+  GameModel,
+  'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'dirty'
+> {
   predefinedId: string
 }
 
@@ -16,7 +19,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: '6-qui-prend',
@@ -29,7 +32,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: 'papayoo',
@@ -42,7 +45,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: 'flip-7',
@@ -55,7 +58,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: '5-rois',
@@ -68,7 +71,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: 'dekal',
@@ -81,7 +84,7 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
+    isHidden: false,
   },
   {
     predefinedId: 'tarot',
@@ -94,6 +97,76 @@ export const PREDEFINED_MODELS: PredefinedModel[] = [
     showTurns: true,
     showIntermediate: true,
     isPredefined: true,
-    isHidden: false
-  }
+    isHidden: false,
+  },
 ]
+
+// Préréglages de comptage. Les décomptes propres à chaque édition restent manuels.
+const extra: [string, string, number, number, ('NORMAL' | 'INVERTED')?, number?, number?][] = [
+  ['uno', 'UNO', 2, 10, 'NORMAL', 500],
+  ['azul', 'Azul', 2, 4],
+  ['aventuriers', 'Les Aventuriers du Rail', 2, 5],
+  ['carcassonne', 'Carcassonne', 2, 5],
+  ['7-wonders', '7 Wonders', 3, 7],
+  ['7-duel', '7 Wonders Duel', 2, 2],
+  ['splendor', 'Splendor', 2, 4, 'NORMAL', 15],
+  ['kingdomino', 'Kingdomino', 2, 4],
+  ['catan', 'Catan', 3, 4, 'NORMAL', 10],
+  ['wingspan', 'Wingspan', 1, 5],
+  ['everdell', 'Everdell', 1, 4],
+  ['cascadia', 'Cascadia', 1, 4],
+  ['harmonies', 'Harmonies', 1, 4],
+  ['dixit', 'Dixit', 3, 8, 'NORMAL', 30],
+  ['concept', 'Concept', 4, 12],
+  ['times-up', 'Time’s Up! (équipes)', 2, 4, 'NORMAL', undefined, 3],
+  ['trio', 'Trio', 3, 6],
+  ['love-letter', 'Love Letter', 2, 6],
+  ['saboteur', 'Saboteur', 3, 10, 'NORMAL', undefined, 3],
+  ['sushi-go', 'Sushi Go!', 2, 5, 'NORMAL', undefined, 3],
+  ['draftosaurus', 'Draftosaurus', 2, 5],
+  ['sea-salt', 'Sea Salt & Paper', 2, 4],
+  ['scout', 'Scout', 2, 5],
+  ['faraway', 'Faraway', 2, 6],
+  ['forest-shuffle', 'Forêt Mixte', 2, 5],
+  ['paper-earth', 'Welcome To', 1, 20],
+  ['railroad', 'Railroad Ink', 1, 6],
+  ['clever', 'Très Futé !', 1, 4],
+  ['qwixx', 'Qwixx', 2, 5],
+  ['perudo', 'Perudo', 2, 6],
+  ['king-tokyo', 'King of Tokyo', 2, 6, 'NORMAL', 20],
+  ['skipbo', 'Skip-Bo', 2, 6, 'NORMAL', 500],
+  ['scrabble', 'Scrabble', 2, 4],
+  ['yam', 'Yam’s', 2, 10],
+  ['dominos', 'Dominos', 2, 4],
+  ['petanque', 'Pétanque (équipes)', 2, 2, 'NORMAL', 13],
+  ['belote', 'Belote (équipes)', 2, 2, 'NORMAL', 1000],
+  ['coinche', 'Coinche (équipes)', 2, 2, 'NORMAL', 2000],
+  ['rami', 'Rami', 2, 6, 'INVERTED'],
+  ['canasta', 'Canasta', 2, 4, 'NORMAL', 5000],
+  ['dame-pique', 'Dame de pique', 4, 4, 'INVERTED', 100],
+  ['the-game', 'The Game (défis)', 2, 5, 'INVERTED'],
+  ['mille', 'Mille Bornes', 2, 6, 'NORMAL', 5000],
+]
+for (const [
+  predefinedId,
+  name,
+  minPlayers,
+  maxPlayers,
+  scoringMode = 'NORMAL',
+  scoreLimit,
+  turnLimit,
+] of extra) {
+  PREDEFINED_MODELS.push({
+    predefinedId,
+    name,
+    minPlayers: Math.max(minPlayers, 2),
+    maxPlayers,
+    scoringMode,
+    scoreLimit,
+    turnLimit,
+    showTurns: true,
+    showIntermediate: true,
+    isPredefined: true,
+    isHidden: false,
+  })
+}
