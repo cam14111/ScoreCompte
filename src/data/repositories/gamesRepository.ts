@@ -1,5 +1,5 @@
 import { db, type Game, generateId, now } from '../db'
-import { readBoards, type Board } from '../board'
+import { PAPAYOO_TOTAL, papayooRemaining, readBoards, type Board } from '../board'
 import { markDataDirty } from './backupIntegration'
 
 type Start = Pick<
@@ -112,6 +112,11 @@ export const gamesRepository = {
         round?.scores.get(playerId) !== expected
       )
         throw Error('La manche a changé. Vérifie le tableau avant de reprendre.')
+      const remaining = round && papayooRemaining(b, round, playerId)
+      if (remaining !== undefined && points !== remaining)
+        throw Error(
+          `La manche totalise ${PAPAYOO_TOTAL - remaining + points} points au lieu de ${PAPAYOO_TOTAL}. Le score attendu pour ce joueur est ${remaining}.`,
+        )
       const stamp = now()
       if (!roundId) {
         roundId = generateId()

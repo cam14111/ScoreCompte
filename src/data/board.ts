@@ -4,6 +4,20 @@ export type Round = { id: string; scores: Map<string, number> }
 export type Standing = { player: Player; score: number; rank: number }
 export type Board = ReturnType<typeof summarize>
 
+export const PAPAYOO_TOTAL = 250
+
+export function papayooRemaining({ game, players }: Board, round: Round, playerId: string) {
+  if (game.modelId !== 'catalog-papayoo' && !/^papayo[ou]$/i.test(game.gameName.trim())) return
+  let remaining = PAPAYOO_TOTAL
+  for (const player of players) {
+    if (player.id === playerId) continue
+    const score = round.scores.get(player.id)
+    if (score === undefined) return
+    remaining -= score
+  }
+  return remaining
+}
+
 function groupBy<T>(items: T[], key: (item: T) => string) {
   const groups = new Map<string, T[]>()
   for (const item of items) {

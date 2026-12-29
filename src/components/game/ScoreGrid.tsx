@@ -18,7 +18,7 @@ import {
   Check,
 } from 'lucide-react'
 import { gamesRepository as games, type Edit } from '@/data/repositories/gamesRepository'
-import { type Board, roundsLabel, rules, summary } from '@/data/board'
+import { type Board, papayooRemaining, roundsLabel, rules, summary } from '@/data/board'
 import { haptic, useStyle } from '@/state/style'
 import { Appearance } from '@/app/layout/Drawer'
 import { Button } from '@/components/ui/Button'
@@ -42,6 +42,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   const [selection, select] = useState<Position>(() => nextCell(b))
   const [removeId, setRemoveId] = useState('')
   const [raw, setRaw] = useState<string>()
+  const [draft, setDraft] = useState<Position & { value: string }>()
   const [undo, setUndo] = useState<Edit>()
   const [busy, lock] = useState(false)
   const writing = useRef(false)
@@ -55,7 +56,11 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   const who = players.findIndex((p) => p.id === at.player)
   const player = players[who]
   const previous = row.scores.get(at.player)
-  const value = raw ?? previous?.toString() ?? ''
+  const pendingValue =
+    draft && draft.row === row.id && draft.player === at.player && previous === undefined
+      ? draft.value
+      : undefined
+  const value = raw ?? pendingValue ?? (previous ?? papayooRemaining(b, row, at.player))?.toString() ?? ''
   const valid = /^-?\d{1,7}$/.test(value)
   const last = previous === undefined && row.scores.size === players.length - 1
   const totals = game.showIntermediate !== false
@@ -79,14 +84,16 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     input.current?.blur()
     setRaw(String(Math.max(-9999999, Math.min(9999999, (Number(value) || 0) + step))))
   }
-  function choose(p: Position, arrow = false) {
+  function choose(p: Position) {
     if (writing.current) return
     const focus = classic && inputMode.current !== 'buttons'
     if (focus && !sheet) focusScore()
     const changed = p.row !== at.row || p.player !== at.player
-    if (changed && raw && raw !== previous?.toString()) {
-      // La dernière saisie valide la manche comme le bouton Suivant.
-      save(arrow && last ? undefined : p)
+    if (changed && style === 'arcade' && last) {
+      // Garder le dernier score en mémoire jusqu’à la validation explicite.
+      if (raw !== undefined) setDraft({ ...at, value: raw })
+    } else if (changed && raw && raw !== previous?.toString()) {
+      save(p)
       return
     }
     select(p)
@@ -130,6 +137,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     }
     void perform(async () => {
       const { after, edit } = await games.score(game.id, row.id, player.id, Number(value), previous)
+      if (draft?.row === row.id && draft.player === player.id) setDraft(undefined)
       setUndo(edit)
       // La première case enregistrée donne son identifiant à la ligne provisoire.
       select(
@@ -158,7 +166,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
   }
   function type(key: string) {
     if (writing.current) return
-    let v = raw ?? ''
+    let v = raw ?? pendingValue ?? ''
     if (key === 'erase') v = value.slice(0, -1)
     else if (key === 'sign') v = value.startsWith('-') ? value.slice(1) : '-' + value
     else v = v.replace(/^(-?)0$/, '$1') + key
@@ -183,7 +191,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
       else if (/^\d$/.test(e.key)) type(e.key)
       else if (e.key === 'Backspace') type('erase')
       else if (e.key === '-') type('sign')
-      else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) save()
+      else if (e.key === 'Enter' && !(style === 'arcade' && last) && !(e.target instanceof HTMLButtonElement)) save()
       else return
       e.preventDefault()
     }
@@ -199,7 +207,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
     )
   const finish = () => perform(() => games.finish(b, sheet === 'discard'))
   const move = (step: number) =>
-    choose({ row: row.id, player: players[(who + step + players.length) % players.length].id }, true)
+    choose({ row: row.id, player: players[(who + step + players.length) % players.length].id })
   const history = (
     <button
       className="icon"
@@ -527,6 +535,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
             onClick={() =>
               perform(async () => {
                 const after = await games.deleteRound(game.id, removeId)
+                if (draft?.row === removeId) setDraft(undefined)
                 select(nextCell(after))
                 setRemoveId('')
                 setUndo(undefined)
@@ -553,7 +562,7 @@ export function ScoreGrid({ board: b }: { board: Board }) {
           onDismiss={() => open(undefined)}
           message={
             <>
-              {raw !== undefined && <p>Le score en cours de saisie n’est pas validé.</p>}
+              {(raw !== undefined || draft) && <p>Le score en cours de saisie n’est pas validé.</p>}
               {pending && (
                 <p>
                   Scores manquants pour {missing}.{' '}
